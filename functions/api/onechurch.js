@@ -21,7 +21,9 @@ export async function onRequest(context) {
   // Leaders: only the background weekly check, and only counts come back (no names)
   if (role === "team") {
     if (request.method !== "POST" || !env.ONE_CHURCH_API_KEY) return json({ ok: true, skipped: true });
-    if (cfg.lastSync && Date.now() - cfg.lastSync < 6 * 3600 * 1000) return json({ ok: true, skipped: true });
+    // Every 6 hours at most, counting failed tries too, so phones don't keep retrying
+    const last = Math.max(cfg.lastSync || 0, cfg.lastAttempt || 0);
+    if (last && Date.now() - last < 6 * 3600 * 1000) return json({ ok: true, skipped: true });
     try { const r = await syncCheckins(env, { addSubmission, readSubmissions }); return json({ ok: !!r.ok }); }
     catch (_e) { return json({ ok: false }); }
   }
