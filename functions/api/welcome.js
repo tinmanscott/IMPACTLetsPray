@@ -40,27 +40,55 @@ export async function onRequest(context) {
       return new Response(value, { headers: { "Content-Type": type, "Cache-Control": "public, max-age=31536000, immutable" } });
     }
     const content = await loadContent(kv);
-    // Upcoming events from the website calendars
-    let events = [];
+    // Events: a two-week calendar of everything regular (IMPACT nights, dGroups…) and a list of special events
+    // (retreats, camps, monthly activities). Admin picks which BAND calendars feed each; leaders-only never show.
+    let events = [], week = [], weekStart = "", calendars = [];
     try {
-      const cals = (await loadCalendars(kv)).filter(c => c.audience !== "leaders")
-        .filter(c => Array.isArray(content.eventCalendars) ? content.eventCalendars.includes(c.id) : /event/i.test(c.name));
-      const lists = await Promise.all(cals.map(c => feedEvents(kv, c).then(r => r.events || []).catch(() => [])));
-      events = lists.flat()
+      const pub = (await loadCalendars(kv)).filter(c => c.audience !== "leaders");
+      const special = pub.filter(c => Array.isArray(content.specialCalendars) ? content.specialCalendars.includes(c.id) : /event|trip|retreat|camp/i.test(c.name));
+      const weekly = pub.filter(c => Array.isArray(content.weekCalendars) ? content.weekCalendars.includes(c.id) : !special.includes(c));
+      const need = pub.filter(c => special.includes(c) || weekly.includes(c));
+      const lists = await Promise.all(need.map(c => feedEvents(kv, c).then(r => (r.events || []).map(e => ({ ...e, _cal: c }))).catch(() => [])));
+      const all = lists.flat();
+      const pick = e => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, location: e.location, desc: cleanBandDesc(e.desc).slice(0, 600), link: e.link || "", cal: e._cal.name || "", color: e._cal.color || "blue" });
+      events = all.filter(e => special.includes(e._cal))
         .filter(e => e.ts + (e.allDay ? 864e5 : 3 * 36e5) >= Date.now())
         .sort((a, b) => a.ts - b.ts)
         .slice(0, content.eventCount)
-        .map(e => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, location: e.location, desc: cleanBandDesc(e.desc).slice(0, 600), link: e.link || "" }));
-    } catch (_e) { events = []; }
+        .map(pick);
+      // This week and next, Sunday to Saturday, in Ohio time
+      const todayET = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+      const t = new Date(todayET + "T12:00:00Z");
+      t.setUTCDate(t.getUTCDate() - t.getUTCDay());
+      weekStart = t.toISOString().slice(0, 10);
+      const e14 = new Date(t); e14.setUTCDate(e14.getUTCDate() + 14);
+      const weekEnd = e14.toISOString().slice(0, 10);
+      week = all.filter(e => weekly.includes(e._cal))
+        .filter(e => { const s0 = String(e.start || "").slice(0, 10), e0 = String(e.end || e.start || "").slice(0, 10); return s0 < weekEnd && (e0 >= weekStart || s0 >= weekStart); })
+        .sort((a, b) => String(a.start).localeCompare(String(b.start)))
+        .slice(0, 120)
+        .map(pick);
+      calendars = weekly.map(c => ({ name: c.name || "", color: c.color || "blue" }));
+    } catch (_e) { events = []; week = []; }
     // This week's teaching (from Teach in Let's Pray)
     let series = null;
     try {
       const sr = JSON.parse((await kv.get("series")) || "null");
       if (sr && Array.isArray(sr.weeks) && sr.weeks.length) {
-        series = { name: sr.name || "", book: sr.book || "", art: Number(sr.art) || 0, weeks: sr.weeks.map(w => ({ date: w.date, title: w.title || "", verseRef: w.verseRef || "", verseText: w.verseText || "" })) };
+        // The whole teaching (lesson, memory verse, Parent Recap, devos) is public on the website now
+        const t = (v, n) => String(v || "").slice(0, n);
+        series = {
+          name: t(sr.name, 120), book: t(sr.book, 80), about: t(sr.about || sr.description, 1200), art: Number(sr.art) || 0,
+          weeks: sr.weeks.filter(w => w && /^\d{4}-\d{2}-\d{2}$/.test(w.date || "")).map(w => ({
+            date: w.date, title: t(w.title, 160), verseRef: t(w.verseRef, 80), verseText: t(w.verseText, 1500),
+            memoryRef: t(w.memoryRef, 80), memoryText: t(w.memoryText, 1000), prayerPrompt: t(w.prayerPrompt, 600),
+            parentThink: t(w.parentThink, 3000), parentPrompt: t(w.parentPrompt, 2000), parentPray: t(w.parentPray, 2000),
+            devos: (Array.isArray(w.devos) ? w.devos : []).slice(0, 7).map(d => ({ day: Number(d.day) || 0, title: t(d.title, 120), ref: t(d.ref, 80), passage: t(d.passage, 3000), reflect: t(d.reflect, 3000), respond: t(d.respond, 2000), pray: t(d.pray, 2000) })),
+          })),
+        };
       }
     } catch (_e) { series = null; }
-    const res = json({ content, events, series });
+    const res = json({ content, events, week, weekStart, calendars, series });
     res.headers.set("Cache-Control", "public, max-age=120");
     return res;
   }

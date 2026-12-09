@@ -984,6 +984,24 @@ function CodeUnlock({ what, onUnlocked, codeSet = true, codeName = "student code
 }
 
 /* Tab bar for the student and parent pages */
+/* The lesson, Parent Recap and devos live on the public website now (livinghopestudents.com) */
+const SITE_URL = "https://livinghopestudents.com";
+function LessonLink({ who = "student", maxWidth = 400 }) {
+  if (who === "leader") return <><LessonLink who="student" maxWidth={maxWidth} /><LessonLink who="parentForLeader" maxWidth={maxWidth} /></>;
+  const href = `${SITE_URL}/${who === "student" ? "this-week" : "parent-recap"}`;
+  const label = who === "student" ? "This week’s lesson & devos" : who === "parentForLeader" ? "What parents got this week" : "This week’s Parent Recap";
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" style={{ width:"100%", maxWidth, boxSizing:"border-box", display:"flex", alignItems:"center", gap:10, background:"#1f2023", border:"1px solid #34363a", borderRadius:12, padding:"11px 14px", marginBottom:14, textDecoration:"none", fontFamily:"'Inter', system-ui, sans-serif" }}>
+      <BookOpen size={17} color="#8ea3e3" style={{ flexShrink:0 }} />
+      <span style={{ flex:1, minWidth:0 }}>
+        <span style={{ display:"block", fontSize:14, fontWeight:700, color:"#f2f1ee" }}>{label}</span>
+        <span style={{ display:"block", fontSize:12, color:"#a9acb1" }}>On our website · no code needed</span>
+      </span>
+      <span aria-hidden="true" style={{ color:"#8ea3e3", fontSize:15 }}>↗</span>
+    </a>
+  );
+}
+
 function PageTabs({ tabs, tab, setTab }) {
   return (
     <div role="tablist" style={{ display:"flex", width:"100%", maxWidth:400, background:"#1f2023", border:"1px solid #34363a", borderRadius:12, padding:4, gap:3, marginBottom:18, boxSizing:"border-box" }}>
@@ -1228,7 +1246,7 @@ export function StudentPage() {
   const [bMonth, setBMonth] = React.useState(() => (lsGet(STUDENT_BDAY_KEY) || "").split("-")[0] || "");
   const [bDay, setBDay] = React.useState(() => (lsGet(STUDENT_BDAY_KEY) || "").split("-")[1] || "");
   const [done, setDone] = React.useState(false);
-  const [tab, setTab] = useHashTab(["share", "lesson", "devos", "calendar", "wall"], "share");
+  const [tab, setTab] = useHashTab(["share", "calendar", "wall"], "share");
   const [hp, setHp] = React.useState(""); // hidden field; only bots fill it in
   const [calView, setCalView] = React.useState("impact");
   const beThere = useBeThere(info && info.role, tab === "calendar" && calView === "bethere" && !!(info && info.role));
@@ -1324,11 +1342,8 @@ export function StudentPage() {
     </div>
   );
 
-  const tabsRow = <PageTabs tab={tab} setTab={setTab} tabs={[["share", "Share"], ["lesson", "Lesson"], ["devos", "Devos"], ["calendar", "Calendar"], ["wall", "Wall"]]} />;
+  const tabsRow = <><PageTabs tab={tab} setTab={setTab} tabs={[["share", "Share"], ["calendar", "Calendar"], ["wall", "Wall"]]} /><LessonLink who="student" /></>;
   const page = children => <div style={{ ...authWrap, justifyContent:"flex-start", paddingTop:48 }}>{header}{tabsRow}{children}</div>;
-
-  if (tab === "lesson") return page(<LessonsView series={series} mode="student" />);
-  if (tab === "devos") return page(<DevosView series={series} mode="student" />);
 
   if (tab === "calendar") return page(unlocked ? (
     <>
@@ -2807,11 +2822,13 @@ function WebsiteEditor() {
       {kids}
     </div>
   );
-  const autoCals = c.eventCalendars === null || c.eventCalendars === undefined;
-  const picked = id => autoCals ? /event/i.test((feeds.find(f => f.id === id) || {}).name || "") : c.eventCalendars.includes(id);
-  const toggleCal = id => {
-    const now = feeds.filter(f => f.audience !== "leaders" && picked(f.id)).map(f => f.id);
-    set("eventCalendars", now.includes(id) ? now.filter(x => x !== id) : [...now, id]);
+  // Website events: which BAND calendars fill the weekly calendar, and which count as special events
+  const isSpecialName = name => /event|trip|retreat|camp/i.test(name);
+  const CAL_PICK_DEFAULT = { weekCalendars: name => !isSpecialName(name), specialCalendars: isSpecialName };
+  const picked = (key, id) => Array.isArray(c[key]) ? c[key].includes(id) : CAL_PICK_DEFAULT[key]((feeds.find(f => f.id === id) || {}).name || "");
+  const toggleCal = (key, id) => {
+    const now = feeds.filter(f => f.audience !== "leaders" && picked(key, f.id)).map(f => f.id);
+    set(key, now.includes(id) ? now.filter(x => x !== id) : [...now, id]);
   };
   async function save() {
     setMsg("Saving…");
@@ -2862,7 +2879,7 @@ function WebsiteEditor() {
     <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
       <div style={{ ...S.reportBox, display:"flex", flexDirection:"column", gap:8 }}>
         <p style={{ ...S.reportTitle, margin:0 }}>Your public website</p>
-        <p style={{ margin:0, fontSize:12.5, color:C.muted, lineHeight:1.55 }}>This is the welcome page for new students and families at <b style={{ color:C.cream }}>livinghopestudents.com</b> (also at <a href="/welcome/" target="_blank" rel="noopener" style={{ color:C.accent }}>impactletspray.app/welcome</a>). It fills in this week’s teaching from <b style={{ color:C.cream }}>Teach</b> and upcoming events from your <b style={{ color:C.cream }}>BAND calendar</b> on its own, so there’s nothing to update there. The text below only needs changing if times or contacts change.</p>
+        <p style={{ margin:0, fontSize:12.5, color:C.muted, lineHeight:1.55 }}>This is the welcome page for new students and families at <b style={{ color:C.cream }}>livinghopestudents.com</b> (also at <a href="/welcome/" target="_blank" rel="noopener" style={{ color:C.accent }}>impactletspray.app/welcome</a>). Its <b style={{ color:C.cream }}>This Week</b> page (lesson, memory verse, Parent Recap and devos) and <b style={{ color:C.cream }}>Teaching</b> page come straight from <b style={{ color:C.cream }}>Teach</b>. It also fills in this week’s teaching and upcoming events from your <b style={{ color:C.cream }}>BAND calendar</b> on its own, so there’s nothing to update there. The text below only needs changing if times or contacts change.</p>
         <a href="/welcome/" target="_blank" rel="noopener" style={{ ...S.cancelBtn, alignSelf:"flex-start", textDecoration:"none", color:C.cream }}>Open the website ↗</a>
       </div>
 
@@ -2891,7 +2908,7 @@ function WebsiteEditor() {
         </>
       ), "Photos save right away and replace the old one. Any phone photo works: the app shrinks it automatically. Landscape (wider than tall) looks best; keep faces near the middle, because phones show a square crop of the Students, Parents and Events photos. Tap “Copy photos from the Canva site” once to bring over the logo and photos from your current website. Do it before livinghopestudents.com is moved. Empty spots get filled, photos you’ve added stay.")}
 
-      {box("Welcome", <>{inp("name", "Ministry name")}{area("intro", "Intro", 4)}{inp("tagline", "Tagline")}</>)}
+      {box("Welcome", <>{inp("name", "Ministry name (big heading on the home page)")}{area("intro", "Intro (the paragraph under the heading)", 4)}{inp("tagline", "Tagline (the green line, e.g. “Faith meets fun and friendship here!”)")}</>, "This is the top of the home page at livinghopestudents.com. Change any of it and tap Save website.")}
       {box("Students", <>{inp("belongTitle", "Heading")}{area("belongText", "Message (words in ALL CAPS show in bold)", 7)}</>)}
       {box("Weekly connections", (
         <>
@@ -2916,17 +2933,52 @@ function WebsiteEditor() {
         <>
           {feeds.filter(f => f.audience !== "leaders").length === 0
             ? <p style={{ margin:0, fontSize:12.5, color:C.muted }}>Add your BAND calendars in Calendar first.</p>
-            : feeds.filter(f => f.audience !== "leaders").map(f => (
-              <label key={f.id} style={{ display:"flex", gap:8, alignItems:"center", fontSize:13.5, color:C.cream, cursor:"pointer" }}>
-                <input type="checkbox" checked={picked(f.id)} onChange={() => toggleCal(f.id)} /> {f.name}
-              </label>
+            : [["weekCalendars", "Weekly calendar shows", "Your regular nights: IMPACT and dGroups. Visitors see this week and next."], ["specialCalendars", "Special events come from", "Your Events calendar: retreats, camps, trips and monthly activities. Shown as cards with Register buttons."]].map(([key, head, hint]) => (
+              <div key={key} style={{ display:"flex", flexDirection:"column", gap:6 }}>
+                <p style={{ ...lbl, margin:0 }}>{head}</p>
+                <p style={{ margin:0, fontSize:12, color:C.muted }}>{hint}</p>
+                {feeds.filter(f => f.audience !== "leaders").map(f => (
+                  <label key={f.id} style={{ display:"flex", gap:8, alignItems:"center", fontSize:13.5, color:C.cream, cursor:"pointer" }}>
+                    <input type="checkbox" checked={picked(key, f.id)} onChange={() => toggleCal(key, f.id)} />
+                    <span style={{ width:10, height:10, borderRadius:"50%", background:calColor(f.color).bar, flex:"none" }} /> {f.name}
+                  </label>
+                ))}
+              </div>
             ))}
           <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-            <label style={{ ...lbl, margin:0 }}>Show up to</label>
+            <label style={{ ...lbl, margin:0 }}>Special events: show up to</label>
             <select value={c.eventCount} onChange={e => set("eventCount", Number(e.target.value))} style={S.gradeSelect}>{[3, 6, 9, 12].map(n => <option key={n} value={n}>{n} events</option>)}</select>
           </div>
         </>
-      ), "Upcoming events from these calendars show on the website automatically, with Register buttons for sign-up links. Calendars marked leaders only never show.")}
+      ), "Both update from BAND automatically. A calendar can be in both lists. Calendars marked leaders only never show. Colors match the calendar colors in the app.")}
+      {box("Resources page", (
+        <>
+          {(c.resources || []).map((r, i) => {
+            const setR = (k, v) => set("resources", c.resources.map((x, j) => j === i ? { ...x, [k]: v } : x));
+            const move = d => { const a = c.resources.slice(); const [x] = a.splice(i, 1); a.splice(i + d, 0, x); set("resources", a); };
+            return (
+              <div key={r.id} style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:10, padding:10, display:"flex", flexDirection:"column", gap:8 }}>
+                <div style={{ display:"grid", gridTemplateColumns:"1fr auto", gap:8, alignItems:"end" }}>
+                  <div><label style={lbl}>Title</label><input value={r.title} onChange={e => setR("title", e.target.value)} placeholder="e.g. Parenting Teens Podcast" style={field} /></div>
+                  <div style={{ display:"flex", gap:4 }}>
+                    <button onClick={() => move(-1)} disabled={i === 0} aria-label="Move up" style={{ ...S.cancelBtn, padding:"6px 9px", opacity: i === 0 ? 0.4 : 1 }}>↑</button>
+                    <button onClick={() => move(1)} disabled={i === c.resources.length - 1} aria-label="Move down" style={{ ...S.cancelBtn, padding:"6px 9px", opacity: i === c.resources.length - 1 ? 0.4 : 1 }}>↓</button>
+                  </div>
+                </div>
+                <div><label style={lbl}>Link</label><input value={r.url} onChange={e => setR("url", e.target.value)} placeholder="https://…" style={field} /></div>
+                <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8 }}>
+                  <div><label style={lbl}>Type</label><select value={r.kind} onChange={e => setR("kind", e.target.value)} style={{ ...field, cursor:"pointer" }}>{["Devotional", "Article", "Video", "Podcast", "Book", "Bible reading plan", "Guide", "Website"].map(k => <option key={k} value={k}>{k}</option>)}</select></div>
+                  <div><label style={lbl}>For</label><select value={r.audience} onChange={e => setR("audience", e.target.value)} style={{ ...field, cursor:"pointer" }}><option value="parents">Parents</option><option value="students">Students</option><option value="everyone">Everyone</option></select></div>
+                </div>
+                <div><label style={lbl}>A line about it {<span style={{ textTransform:"none", letterSpacing:0, fontWeight:400 }}>(optional)</span>}</label><textarea value={r.desc} onChange={e => setR("desc", e.target.value)} rows={2} style={{ ...field, resize:"vertical", lineHeight:1.45 }} /></div>
+                <button onClick={() => set("resources", c.resources.filter((_, j) => j !== i))} style={{ alignSelf:"flex-end", background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer" }}>Remove</button>
+              </div>
+            );
+          })}
+          <button onClick={() => set("resources", [...(c.resources || []), { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join(""), title:"", url:"", kind:"Devotional", audience:"parents", desc:"" }])} style={{ ...S.cancelBtn, alignSelf:"flex-start" }}>Add a resource</button>
+        </>
+      ), "Shows on the website’s Resources page, where parents and students can filter by who it’s for. Each needs a title and a link (a website, video, PDF in Google Drive, reading plan and so on). Click Save website after changes.")}
+
       {box("Meet the team", (
         <>
           {(c.staff || []).map((p, i) => {
@@ -2997,16 +3049,6 @@ function MonthlyRecap({ people, weekHistory, ministryName, series }) {
   const [copied, setCopied] = React.useState(false);
   const { y, m } = months[idx];
   const from = new Date(y, m, 1).getTime(), to = new Date(y, m + 1, 1).getTime();
-  const monthWeeks = ((series && series.weeks) || []).filter(w => (w.devos || []).length && (t => t >= from && t < to)(new Date(w.date + "T12:00:00").getTime())).map(w => w.id);
-  const [devoTot, setDevoTot] = React.useState(null);
-  React.useEffect(() => {
-    if (!monthWeeks.length) { setDevoTot(null); return; }
-    fetch(`/api/devos?weeks=${monthWeeks.join(",")}`, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => {
-      if (!d) return;
-      const all = Object.values(d).flatMap(w => Object.values(w));
-      setDevoTot(all.reduce((a, c) => ({ s: a.s + (c.s || 0), p: a.p + (c.p || 0) }), { s: 0, p: 0 }));
-    }).catch(() => {});
-  }, [monthWeeks.join(",")]);
   const inMonth = t => t >= from && t < to;
   const label = new Date(y, m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const active = people.filter(p => p.active !== false);
@@ -3033,7 +3075,6 @@ function MonthlyRecap({ people, weekHistory, ministryName, series }) {
     [answeredList.length, answeredList.length === 1 ? "answered prayer" : "answered prayers", ""],
     [convos, "Gospel conversations", sharers ? `by ${sharers} student${sharers === 1 ? "" : "s"}` : ""],
     [trusted, trusted === 1 ? "friend trusted Jesus" : "friends trusted Jesus", ""],
-    ...(devoTot ? [[devoTot.s, "daily devos done by students", devoTot.p ? `+ ${devoTot.p} by parents` : ""]] : []),
   ];
   const textVersion = [
     `${ministryName || "IMPACT Students"} · Let’s Pray recap · ${label}`,
@@ -3420,7 +3461,7 @@ export function ParentPage() {
   const [followUp, setFollowUp] = React.useState(false);
   const [contact, setContact] = React.useState("");
   const [done, setDone] = React.useState(false);
-  const [tab, setTab] = useHashTab(["lesson", "devos", "share", "calendar", "wall"], "lesson");
+  const [tab, setTab] = useHashTab(["share", "calendar", "wall"], "share");
   const [calView, setCalView] = React.useState("impact");
   const beThere = useBeThere(info && info.role, tab === "calendar" && calView === "bethere");
 
@@ -3488,7 +3529,7 @@ export function ParentPage() {
         <p style={{ color:"#f2f1ee", fontSize:20, fontWeight:700, fontFamily:"'Montserrat', system-ui, sans-serif", margin:"8px 0 0" }}>Thank you for trusting us with this.</p>
         <p style={{ color:"#80848a", fontSize:14, margin:0, lineHeight:1.5 }}>Our team will be praying for your family.</p>
         <button onClick={() => setDone(false)} style={{ ...authBtn, padding:"12px 28px", marginTop:12 }}>Share another request</button>
-        <button onClick={() => { setDone(false); setTab("lesson"); }} style={{ background:"none", border:"none", color:"#74c464", fontSize:14, fontWeight:600, cursor:"pointer", marginTop:4 }}>See this week’s lesson →</button>
+        <a href={`${SITE_URL}/parent-recap`} target="_blank" rel="noopener noreferrer" style={{ color:"#74c464", fontSize:14, fontWeight:600, marginTop:4, textDecoration:"none" }}>See this week’s Parent Recap ↗</a>
       </div>
     </div>
   );
@@ -3505,10 +3546,8 @@ export function ParentPage() {
       <span>{label}{sub && <><br /><span style={{ fontSize:12, color:"#80848a" }}>{sub}</span></>}</span>
     </label>
   );
-  const tabsRow = <PageTabs tab={tab} setTab={setTab} tabs={[["lesson", "Lesson"], ["devos", "Devos"], ["share", "Share"], ["calendar", "Calendar"], ["wall", "Wall"]]} />;
+  const tabsRow = <><PageTabs tab={tab} setTab={setTab} tabs={[["share", "Share"], ["calendar", "Calendar"], ["wall", "Wall"]]} /><LessonLink who="parent" /></>;
   const page = children => <div style={{ ...authWrap, justifyContent:"flex-start", paddingTop:48 }}>{header}{tabsRow}{children}</div>;
-  if (tab === "lesson") return page(<LessonsView series={series} mode="parent" />);
-  if (tab === "devos") return page(<DevosView series={series} mode="parent" />);
   if (tab === "calendar") return page(
     <>
       <CalendarSwitch view={calView} setView={setCalView} />
@@ -5095,7 +5134,7 @@ function AppMain({ settings, role, onStatus }) {
 
       {/* Tabs */}
       <nav style={S.tabs}>
-        {[["pray","Pray"],["wall","Wall"],["lessons","Lessons"],["devos","Devos"],["calendar","Calendar"],["week","Week"],["roster","Roster"]].map(([v, label]) => (
+        {[["pray","Pray"],["wall","Wall"],["calendar","Calendar"],["week","Week"],["roster","Roster"]].map(([v, label]) => (
           <button key={v} onClick={() => setView(v)} style={{ ...S.tab, ...(view === v ? S.tabActive : {}), position:"relative" }}>
             {label}
             {v === "wall" && wallNew > 0 && view !== "wall" && <span style={S.tabBadge}>{wallNew}</span>}
@@ -5137,6 +5176,7 @@ function AppMain({ settings, role, onStatus }) {
         <div style={S.prayWrap}>
           <LeaderNote note={devotional} />
           <SeriesCard series={series} mode="leader" />
+          {seriesWeek(series) && <LessonLink who="leader" maxWidth="none" />}
           <EventCards events={events} mode="leader" onPrayThrough={prayThroughEvent} />
           <CheckInCard people={people} myGroupId={myGroupId} groupName={groupName} isAdmin={adminAuthed} goToPerson={goToPerson} />
           {wallNew > 0 && (
@@ -5529,17 +5569,6 @@ function AppMain({ settings, role, onStatus }) {
       )}
 
       {/* ─── WEEK SUMMARY ─── */}
-      {view === "devos" && (
-        <div style={S.importWrap}>
-          <DevosView series={series} mode="leader" />
-        </div>
-      )}
-
-      {view === "lessons" && (
-        <div style={S.importWrap}>
-          <LessonsView series={series} mode="leader" />
-        </div>
-      )}
 
       {view === "calendar" && (
         <div style={S.importWrap}>
