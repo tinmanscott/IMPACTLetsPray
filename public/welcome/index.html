@@ -144,14 +144,17 @@
   /* This week */
   .week { background: linear-gradient(135deg, #1a2036, var(--panel)); border: 1px solid #2c3658; color: var(--ink); border-radius: 22px; padding: 26px; display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: center; }
   .week h2, .week h3 { color: #fff; }
-  .week .art { width: 170px; aspect-ratio: 1 / 1; border-radius: 14px; overflow: hidden; background: var(--card); }
-  .week .art img { width: 100%; height: 100%; object-fit: cover; }
+  /* Series graphic: shown whole, in whatever shape it was made (square, 16:9 slide, poster) */
+  .week .art { width: 200px; border-radius: 14px; overflow: hidden; background: var(--card); align-self: start; }
+  .week > * { min-width: 0; }
+  .week .art img { width: 100%; max-width: 100%; height: auto; display: block; max-height: 320px; object-fit: contain; }
   .week .eyebrow { color: var(--soft-blue); }
   .week .verse { margin-top: 12px; background: rgba(0,0,0,.25); border-left: 3px solid var(--green); border-radius: 12px; padding: 14px 16px; font-size: 17px; }
   .week .verse cite { display: block; font-style: normal; font-weight: 700; margin-top: 6px; color: var(--green); }
   .week .actions { margin-top: 16px; }
   
-  @media (max-width: 640px) { .week { grid-template-columns: 1fr; padding: 20px; } .week .art { width: 100%; max-width: 260px; } }
+  .week .art.wide { width: 300px; }
+  @media (max-width: 640px) { .week { grid-template-columns: 1fr; padding: 20px; } .week .art { width: 100%; max-width: 260px; } .week .art.wide { max-width: none; } }
 
   /* Weekly calendar */
   .wk-cal { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; }
@@ -212,8 +215,10 @@
   .pv-back:hover { color: var(--head); }
   .pv-head { display: grid; grid-template-columns: 300px 1fr; gap: 32px; align-items: center; }
   .pv-head.noart { grid-template-columns: 1fr; }
-  .pv-art { border-radius: 18px; overflow: hidden; background: var(--card); aspect-ratio: 1 / 1; }
-  .pv-art img { width: 100%; height: 100%; object-fit: cover; }
+  @media (min-width: 761px) { .pv-head:has(.pv-art.wide) { grid-template-columns: 420px 1fr; } }
+  .pv-art { border-radius: 18px; overflow: hidden; background: var(--card); align-self: start; }
+  .pv-head > * { min-width: 0; }
+  .pv-art img { width: 100%; max-width: 100%; height: auto; display: block; }
   .pv-head h1 { font-size: clamp(30px, 5vw, 44px); margin-top: 6px; }
   .pv-sub { color: var(--muted); font-size: 17px; margin-top: 8px; }
   .pv-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
@@ -279,6 +284,7 @@
   @media (max-width: 760px) {
     .pv-head { grid-template-columns: 1fr; gap: 18px; }
     .pv-art { max-width: 320px; }
+    .pv-art.wide { max-width: none; }
     .pv-block { padding: 20px 18px; border-radius: 16px; }
     .wk { grid-template-columns: 1fr auto; }
     .wk-n { grid-column: 1 / -1; }
@@ -732,6 +738,13 @@
     draw();
   }
 
+  // Series graphic image; marks its box "wide" for slide-shaped art so it gets more room
+  function artImg(src, name) {
+    var img = el("img", { src: src, alt: name ? name + " series artwork" : "" });
+    img.onload = function () { if (img.naturalWidth > img.naturalHeight * 1.2 && img.parentNode) img.parentNode.classList.add("wide"); };
+    return img;
+  }
+
   function render(d) {
     var c = d.content || {};
     document.title = (c.name || "Living Hope Students") + " · Findlay, OH";
@@ -814,7 +827,7 @@
     $("thisweek").hidden = !cw;
     if (cw) {
       var art = d.series.art ? (window.__lpArtUrl ? window.__lpArtUrl(d.series.art) : "/api/art?v=" + d.series.art) : null;
-      if (art) wk.appendChild(el("div", { "class": "art" }, [el("img", { src: art, alt: d.series.name ? d.series.name + " series artwork" : "" })]));
+      if (art) wk.appendChild(el("div", { "class": "art" }, [artImg(art, d.series.name)]));
       var w = cw.week;
       var body = el("div", null, [
         el("p", { "class": "eyebrow", text: cw.upcoming ? "Starting soon at IMPACT" : "This week at IMPACT" }),
@@ -1085,7 +1098,7 @@
           shareBtn(w.title || sr.name)
         ]);
     var head = el("div", { "class": "pv-head" + (art ? "" : " noart") }, [
-      art ? el("div", { "class": "pv-art" }, [el("img", { src: art, alt: sr.name ? sr.name + " series artwork" : "" })]) : null,
+      art ? el("div", { "class": "pv-art" }, [artImg(art, sr.name)]) : null,
       el("div", null, [
         el("p", { "class": "eyebrow", text: (parentMode ? "Parent Recap" : isNow ? "This week at IMPACT" : upcoming ? "Coming up at IMPACT" : "IMPACT") + " · " + longDay(w.date) }),
         el("h1", { text: w.title || sr.name || "This week" }),
@@ -1170,7 +1183,7 @@
     if (!weeks.length) { wrap.appendChild(el("h1", { text: "The next teaching series is coming soon" })); return; }
     var art = artSrc(sr), cw = currentWeek(sr);
     wrap.appendChild(el("div", { "class": "pv-head" + (art ? "" : " noart") }, [
-      art ? el("div", { "class": "pv-art" }, [el("img", { src: art, alt: sr.name ? sr.name + " series artwork" : "" })]) : null,
+      art ? el("div", { "class": "pv-art" }, [artImg(art, sr.name)]) : null,
       el("div", null, [
         el("p", { "class": "eyebrow", text: "Teaching series · Sunday nights at IMPACT" }),
         el("h1", { text: sr.name || "Our teaching series" }),

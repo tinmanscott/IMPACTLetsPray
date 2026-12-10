@@ -64,6 +64,7 @@ export async function onRequest(context) {
         const clean = sr === null ? null : {
           name: clip(sr.name, 80),
           art: Number(sr.art) || 0,                      // version stamp of the uploaded series artwork (0 = none)
+          banner: Number(sr.banner) || 0,                // version stamp of the optional app banner (0 = use the artwork)
           book: clip(sr.book, 80),
           weeks: (Array.isArray(sr.weeks) ? sr.weeks : []).slice(0, 60)
             .filter(w => w && /^\d{4}-\d{2}-\d{2}$/.test(String(w.date || "")))

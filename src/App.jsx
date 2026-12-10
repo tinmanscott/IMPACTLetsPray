@@ -1558,6 +1558,8 @@ function useSeries(dep) {
 }
 
 const artUrl = series => (series && series.art ? (typeof window !== "undefined" && window.__lpArtUrl ? window.__lpArtUrl(series.art) : `/api/art?v=${series.art}`) : null);
+// Optional wide banner for the app's lesson card (falls back to the series graphic, cropped to a strip)
+const bannerUrl = series => (series && series.banner ? (typeof window !== "undefined" && window.__lpArtUrl ? window.__lpArtUrl(series.banner, "banner") : `/api/art?kind=banner&v=${series.banner}`) : null);
 const splitLines = t => String(t || "").split(/\n+/).map(l => l.trim().replace(/^[-•*●▪︎◦]\s*|^\d+[.)]\s*/, "")).filter(Boolean);
 
 /* Memory verse: shows the verse, and lets students practice by hiding words step by step */
@@ -1609,7 +1611,8 @@ function SeriesCard({ series, mode = "leader", pick, full = false, hideArt = fal
   const ask = splitLines(week.parentPrompt);
   const pray = splitLines(week.parentPray);
   if (isParent && (upcoming || (!ask.length && !week.parentThink && !pray.length && !week.memoryText))) return null;
-  const art = artUrl(series);
+  const banner = bannerUrl(series);
+  const art = banner || artUrl(series);
   const hasMemory = !!(week.memoryRef || week.memoryText);
   const norm = r => String(r || "").replace(/[\s–—-]+/g, "").toLowerCase();
   const sameAsVerse = hasMemory && !!week.memoryRef && norm(week.memoryRef) === norm(week.verseRef);
@@ -1630,7 +1633,7 @@ function SeriesCard({ series, mode = "leader", pick, full = false, hideArt = fal
   );
   return (
     <div style={wrap}>
-      {art && !hideArt && <img src={art} alt={series.name || "Series artwork"} style={{ width:"100%", height: isParent ? 150 : 110, objectFit:"cover", display:"block" }} onError={e => { e.currentTarget.style.display = "none"; }} />}
+      {art && !hideArt && <img src={art} alt={series.name || "Series artwork"} style={banner ? { width:"100%", height:"auto", maxHeight:200, objectFit:"cover", display:"block" } : { width:"100%", height: isParent ? 150 : 110, objectFit:"cover", display:"block" }} onError={e => { e.currentTarget.style.display = "none"; }} />}
       <div style={{ padding:"14px 16px", display:"flex", flexDirection:"column", gap: isParent ? 14 : 8 }}>
         <div>
           <div style={eyebrow}>
@@ -1983,6 +1986,7 @@ function SeriesEditor() {
   const [pasteMsg, setPasteMsg] = React.useState("");
   const [artBusy, setArtBusy] = React.useState(false);
   const artRef = React.useRef(null);
+  const bannerRef = React.useRef(null);
   React.useEffect(() => {
     fetch("/api/data?key=series", { cache: "no-store" }).then(r => r.ok ? r.json() : null)
       .then(sr => { setSeries(sr || { name: "", weeks: [] }); setLoaded(true); }).catch(() => setLoaded(true));
@@ -2015,19 +2019,19 @@ function SeriesEditor() {
     setPasteMsg(`Filled in the ${prettyDay(pasteDate)} week. Check it below, then Save series.`);
     setPaste("");
   }
-  async function uploadArt(e) {
+  async function uploadArt(e, kind = "art") {
     const file = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!file) return;
-    setArtBusy(true);
+    setArtBusy(kind);
     try {
-      const blob = await resizeImage(file, 1000, false);
+      const blob = await resizeImage(file, kind === "banner" ? 1400 : 1200, false);
       const form = new FormData(); form.append("art", blob, "art.jpg");
-      const res = await fetch("/api/art", { method: "POST", body: form });
+      const res = await fetch(kind === "banner" ? "/api/art?kind=banner" : "/api/art", { method: "POST", body: form });
       const d = await res.json();
       if (!res.ok || !d.ok) throw new Error(d.error || "Upload failed");
-      if (window.__lpArtUpload) window.__lpArtUpload(d.v, blob);
-      update(sr => ({ ...sr, art: d.v }));
+      if (window.__lpArtUpload) window.__lpArtUpload(d.v, blob, kind);
+      update(sr => ({ ...sr, [kind]: d.v }));
     } catch (err) { setMsg(err.message || "Couldn’t upload the artwork."); }
     setArtBusy(false);
   }
@@ -2059,14 +2063,23 @@ function SeriesEditor() {
       <div style={{ ...panel, marginBottom:14 }}>
         <label style={lbl} htmlFor="series-name">Series name</label>
         <input id="series-name" value={series.name || ""} onChange={e => update(sr => ({ ...sr, name: e.target.value }))} placeholder="e.g. Grace and Transformation" style={field} />
-        <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-          <input ref={artRef} type="file" accept="image/*" onChange={uploadArt} style={{ display:"none" }} />
-          {artUrl(series)
-            ? <img src={artUrl(series)} alt="" style={{ width:64, height:80, objectFit:"cover", borderRadius:6, flexShrink:0 }} />
-            : <div style={{ width:64, height:80, borderRadius:6, border:`1.5px dashed ${C.border}`, display:"flex", alignItems:"center", justifyContent:"center", color:C.muted, flexShrink:0 }}><Camera size={18} /></div>}
-          <div style={{ flex:1, minWidth:0, fontSize:12.5, color:C.muted, lineHeight:1.45 }}>Series artwork shows across the top of the series card.</div>
-          <button onClick={() => artRef.current && artRef.current.click()} disabled={artBusy} style={S.cancelBtn}>{artBusy ? "Uploading…" : artUrl(series) ? "Change" : "Add artwork"}</button>
-        </div>
+        <input ref={artRef} type="file" accept="image/*" onChange={e => uploadArt(e, "art")} style={{ display:"none" }} />
+        <input ref={bannerRef} type="file" accept="image/*" onChange={e => uploadArt(e, "banner")} style={{ display:"none" }} />
+        {[
+          ["art", "Series graphic", "Shows on the website (This Week, Parent Recap, Teaching) in the shape you upload, nothing cut off. Square 1080×1080 or a 1920×1080 slide both work.", artUrl(series), artRef],
+          ["banner", "App banner (optional)", "A wide strip across the top of the lesson card in the app. Best at 1200×400. Leave it empty and the app shows the middle of the series graphic.", bannerUrl(series), bannerRef],
+        ].map(([kind, title, note, src, ref]) => (
+          <div key={kind} style={{ display:"flex", alignItems:"center", gap:10 }}>
+            {src
+              ? <img src={src} alt="" style={{ width: kind === "banner" ? 96 : 64, height: kind === "banner" ? 32 : 64, objectFit:"contain", background:C.faint, borderRadius:6, flexShrink:0 }} />
+              : <div style={{ width: kind === "banner" ? 96 : 64, height: kind === "banner" ? 32 : 64, borderRadius:6, border:`1.5px dashed ${C.border}`, display:"flex", alignItems:"center", justifyContent:"center", color:C.muted, flexShrink:0 }}><Camera size={16} /></div>}
+            <div style={{ flex:1, minWidth:0, fontSize:12.5, color:C.muted, lineHeight:1.45 }}><b style={{ color:C.cream }}>{title}</b><br />{note}</div>
+            <div style={{ display:"flex", flexDirection:"column", gap:4, alignItems:"flex-end" }}>
+              <button onClick={() => ref.current && ref.current.click()} disabled={!!artBusy} style={S.cancelBtn}>{artBusy === kind ? "Uploading…" : src ? "Change" : "Add"}</button>
+              {src && kind === "banner" && <button onClick={() => update(sr => ({ ...sr, banner: 0 }))} style={{ background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", padding:0 }}>Remove</button>}
+            </div>
+          </div>
+        ))}
       </div>
 
       <div style={{ ...panel, marginBottom:14, borderColor:`${C.blue}66` }}>
