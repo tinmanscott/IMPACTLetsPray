@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&family=Libre+Franklin:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-<!-- Events are stored securely with Let's Pray (no Firebase). Everyone signs in with their IMPACT code. -->
+<!-- Events are stored with Let's Pray (no Firebase). The board is open to everyone, no code needed; admins sign in with the Let's Pray admin password. -->
 
 <!-- Import helpers: spreadsheets (.xlsx/.xls) and PDF schedules -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1019,7 +1019,7 @@
    ========================================================= */
 /* =========================================================
    Data: Be There's events now live with Let's Pray's secure server.
-   Everyone signs in with their IMPACT code (student, parent, leader or admin).
+   Open to everyone, no code needed (admins sign in with the Let's Pray admin password).
    This small layer keeps the rest of the page unchanged.
    ========================================================= */
 const BT = {
@@ -1028,7 +1028,6 @@ const BT = {
   async call(body){
     const r = await fetch('/api/bt', { method:'POST', credentials:'same-origin', headers:{ 'Content-Type':'application/json', 'X-Device': BT.device() }, body: JSON.stringify(body) });
     const d = await r.json().catch(()=>({}));
-    if(r.status === 401){ btShowGate(); }
     if(!r.ok){ if(typeof showToast === 'function') showToast(d.error || "Couldn't save — try again"); throw new Error(d.error || 'Request failed'); }
     BT.refresh();
     return d;
@@ -2574,7 +2573,7 @@ if(safeGet('bt_view') === 'calendar'){ $('#viewCalBtn').onclick(); } else { rend
 <div id="btName" role="dialog" aria-modal="true" aria-labelledby="btNameTitle">
   <form id="btNameForm" autocomplete="off">
     <h2 id="btNameTitle">Who’s coming?</h2>
-    <p>Your name shows on the event so others can see who’s going. Only people with an IMPACT code can see it, and it shows as first name + last initial.</p>
+    <p>Your name shows on the event so others can see who’s going. It shows as first name + last initial.</p>
     <input id="btNameInput" type="text" placeholder="First and last name" aria-label="Your name" maxlength="60" autocomplete="name">
     <div class="row"><button type="button" class="cancel" id="btNameCancel">Cancel</button><button type="submit" class="go">I’ll be there</button></div>
   </form>
@@ -2603,7 +2602,8 @@ document.getElementById('btName').addEventListener('click', (ev) => { if(ev.targ
   </form>
 </div>
 <script>
-function btShowGate(){ BT.signedIn = false; document.getElementById('btGate').classList.add('open'); setTimeout(()=>{ const i = document.getElementById('btGateCode'); if(i) i.focus(); }, 50); }
+// The board is open to everyone now, so the code screen never opens. A 401 only means an admin-only action.
+function btShowGate(){ if(typeof showToast === 'function') showToast('Only an IMPACT admin can do that'); }
 document.getElementById('btGateForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const code = document.getElementById('btGateCode').value.trim();
@@ -2618,7 +2618,7 @@ document.getElementById('btGateForm').addEventListener('submit', async (ev) => {
   }catch(e){ err.textContent = 'Couldn’t connect. Try again.'; }
   btn.disabled = false; btn.textContent = 'Let me in';
 });
-fetch('/api/auth', { credentials:'same-origin', cache:'no-store' }).then(r => r.json()).then(s => { if(s && s.role) BT.start(); else btShowGate(); }).catch(() => btShowGate());
+BT.start(); // no code needed to see or add events
 </script>
 </body>
 </html>

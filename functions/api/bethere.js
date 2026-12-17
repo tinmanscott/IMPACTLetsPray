@@ -1,7 +1,7 @@
 // Upcoming events from the Be There app (impactbethere.app), read-only.
 //
 // GET /api/bethere → { events: [{ id, students, eventName, dateStr, time, location, link, notes, level, highlight, cheers, going: [short names] }], updated }
-//   Anyone signed in (students with the student code, parents, leaders). Names come back as first name + last initial.
+//   Public (the dates are public anyway). Names of who's going come back as first name + last initial.
 //
 // Be There keeps its events in Firebase (project impact-students-events, collection "events"), readable without
 // signing in. Its Firebase web key is kept out of the code: set it in Cloudflare as BE_THERE_FIREBASE_KEY

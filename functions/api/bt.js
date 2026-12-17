@@ -1,4 +1,6 @@
-// Be There API (used by the Be There page at impactbethere.app). Everyone must be signed in with a code.
+// Be There API (used by the Be There page at impactbethere.app). Open to everyone, no code needed.
+// Admin-only actions still need the Let's Pray admin password. Visitors who aren't signed in can post
+// up to POST_LIMIT events an hour from one connection, so nobody can flood the board.
 //
 // GET  /api/bt?what=events                      → [events]      (ownerId replaced by "mine": true/false)
 // GET  /api/bt?what=config                      → { groupName, isAdmin }
@@ -6,7 +8,7 @@
 // POST /api/bt { action: "addMany", events }     → { ok, count }   (spreadsheet / PDF import, up to 200)
 // POST /api/bt { action: "update", id, event }   → owner or admin
 // POST /api/bt { action: "delete", id }          → owner or admin
-// POST /api/bt { action: "cheer", id, on, name } → anyone signed in: "I'll be there" — adds/removes this phone
+// POST /api/bt { action: "cheer", id, on, name } → anyone: "I'll be there" — adds/removes this phone
 //                                                  from the event's crowd list, shown as first name + last initial
 // POST /api/bt { action: "config", groupName }   → admin
 // POST /api/bt { action: "import" }              → admin: one-time copy from the old Firebase database
@@ -14,11 +16,13 @@
 import { json, shortName } from "../../lib/auth.js";
 import { loadEvents, saveEvents, loadConfig, cleanEvent, canEdit, newId, importFromFirebase } from "../../lib/bethere.js";
 
+const POST_LIMIT = 40; // events per hour per connection for visitors who aren't signed in
+
 export async function onRequest(context) {
-  const { request, env, data: ctx } = context;
+  const { request, env } = context;
+  const ctx = { session: (context.data && context.data.session) || {} };
   const kv = env.INTERCEDE_KV;
-  const role = ctx && ctx.session ? ctx.session.role : null;
-  if (!role) return json({ error: "Please sign in." }, 401);
+  const role = ctx.session.role || null;
   const isAdmin = role === "admin";
   const deviceId = String(request.headers.get("X-Device") || "").replace(/[^\w-]/g, "").slice(0, 60);
   const url = new URL(request.url);
@@ -45,6 +49,14 @@ export async function onRequest(context) {
 
   if (body.action === "add" || body.action === "addMany") {
     const incoming = body.action === "add" ? [body.event] : (Array.isArray(body.events) ? body.events : []).slice(0, 200);
+    // Visitors without a code: a few posts an hour per connection
+    let limitKey = "", used = 0;
+    if (!role) {
+      const ip = String(request.headers.get("CF-Connecting-IP") || "unknown").replace(/[^\w.:]/g, "").slice(0, 60);
+      limitKey = `bt:rate:${ip}:${Math.floor(now / 3600000)}`;
+      used = Number(await kv.get(limitKey)) || 0;
+      if (used + incoming.length > POST_LIMIT) return json({ error: "That’s a lot of events at once. Please try again in an hour, or ask an IMPACT leader to add them." }, 429);
+    }
     const added = [];
     for (const raw of incoming) {
       const c = cleanEvent(raw || {}, { isAdmin });
@@ -53,6 +65,7 @@ export async function onRequest(context) {
     }
     if (list.length + added.length > 3000) return json({ error: "The board is full. Remove some old events first." }, 400);
     await saveEvents(kv, [...list, ...added]);
+    if (limitKey) await kv.put(limitKey, String(used + added.length), { expirationTtl: 3700 });
     return json({ ok: true, count: added.length, event: added[0] || null });
   }
 
