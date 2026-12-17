@@ -474,6 +474,12 @@
   .preview-row .pr-main{flex:1; min-width:0;}
   .preview-row .pr-title{font-weight:700; font-size:14px;}
   .preview-row .pr-meta{font-size:12px; color:var(--ink-soft); font-family:'Montserrat', sans-serif;}
+  .preview-row .pr-edit,.preview-row .pr-done{background:none; border:none; color:var(--gold-solid); font-weight:700; font-size:12.5px; padding:4px 0; cursor:pointer; font-family:'Montserrat', sans-serif;}
+  .preview-row .pr-form{display:flex; flex-direction:column; gap:6px; margin-top:6px;}
+  .preview-row .pr-form[hidden]{display:none;}
+  .preview-row .pr-form-row{display:flex; gap:6px;}
+  .preview-row .pr-form input{width:100%; min-width:0; font:inherit; font-size:14px; padding:7px 9px; border:1px solid var(--rule); border-radius:8px; background:var(--white); color:inherit;}
+  .drop-zone.busy{pointer-events:none; opacity:.75;}
   .preview-list{max-height:260px; overflow-y:auto; margin:14px 0; border:1px solid var(--rule); border-radius:10px; padding:0 12px; background:var(--white);}
 
   /* ---------- Calendar grid ---------- */
@@ -940,7 +946,7 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="importSheetTitle">
     <div class="sheet-handle"></div>
     <h2 id="importSheetTitle">Import a season</h2>
-    <p class="sheet-sub">Upload a calendar (.ics) or spreadsheet (.csv) export and add every event at once.</p>
+    <p class="sheet-sub">Upload a calendar (.ics), spreadsheet, PDF, or a photo or screenshot of the schedule, and add every event at once.</p>
 
     <div id="importStep1">
       <div class="field">
@@ -953,6 +959,11 @@
         <input type="text" id="in_bulk_link" placeholder="e.g. yourwebsite.org/">
         <div class="field-hint">Applies to all events in this file, unless the file has its own links.</div>
       </div>
+      <div class="field">
+        <label for="in_bulk_title">What’s on this schedule? (optional)</label>
+        <input type="text" id="in_bulk_title" placeholder="e.g. Varsity Girls Basketball" maxlength="80">
+        <div class="field-hint">Added to each game read from a photo, like “Varsity Girls Basketball vs Lima”.</div>
+      </div>
       <div class="field" id="f_bulk_level">
         <label>High school or middle school?</label>
         <div class="level-toggle" id="bulkLevelToggle">
@@ -964,8 +975,8 @@
       <div class="drop-zone" id="dropZone" tabindex="0">
         <span class="ic">📄</span>
         <span class="main">Tap to choose a file</span>
-        <span class="sub">.ics, .csv, .xlsx, or a PDF schedule</span>
-        <input type="file" id="fileInput" accept=".ics,.csv,.txt,.xlsx,.xls,.pdf">
+        <span class="sub" id="dropSub">.ics, .csv, .xlsx, a PDF, or a photo / screenshot of the schedule</span>
+        <input type="file" id="fileInput" accept=".ics,.csv,.txt,.xlsx,.xls,.pdf,image/*">
       </div>
     </div>
 
@@ -2017,6 +2028,7 @@ function handleImportFile(file){
   const bulkStudent = getNamesValue($('#bulkNameRows'));
   const bulkLink = normalizeUrl($('#in_bulk_link').value.trim());
   const name = file.name.toLowerCase();
+  const bulkTitle = ($('#in_bulk_title') && $('#in_bulk_title').value.trim()) || '';
 
   const finish = (rows, errMsg) => {
     if(errMsg){ showToast(errMsg); return; }
@@ -2024,6 +2036,22 @@ function handleImportFile(file){
     pendingImportRows = rows;
     showImportPreview();
   };
+
+  if((file.type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/.test(name)){
+    // A photo or screenshot of a schedule: read its text on this phone (free, nothing is sent anywhere)
+    const sub = $('#dropSub'), was = sub.textContent;
+    const say = t => { sub.textContent = t; };
+    dropZone.classList.add('busy');
+    say('Reading the photo… this can take 10–20 seconds the first time');
+    readSchedulePhoto(file, pct => say(`Reading the photo… ${pct}%`))
+      .then(lines => {
+        const rows = parsePhotoLines(lines, bulkStudent, bulkLevel, bulkLink, bulkTitle);
+        finish(rows, rows.length ? null : "Couldn't find any dates in that photo. Try a closer, straight-on photo or a screenshot, or add the games one at a time.");
+      })
+      .catch(err => { console.error(err); finish(null, "Couldn't read that photo. Check your connection and try again, or try a screenshot."); })
+      .finally(() => { dropZone.classList.remove('busy'); say(was); });
+    return;
+  }
 
   if(name.endsWith('.xlsx') || name.endsWith('.xls')){
     const reader = new FileReader();
@@ -2220,6 +2248,134 @@ function parseCSV(text, bulkStudent, bulkLevel, bulkLink){
   };
   const rows2D = lines.map(splitLine);
   return parseTableRows(rows2D, bulkStudent, bulkLevel, bulkLink);
+}
+
+/* =========================================================
+   Photo schedule reading (free, on the phone): Tesseract.js reads the
+   text, then parsePhotoLines finds the games. Loaded only when needed.
+   ========================================================= */
+const OCR_CDN = {
+  script: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+  worker: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+  core:   'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
+  lang:   'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int',
+};
+let ocrLoading = null;
+function loadOCR(){
+  if(window.Tesseract) return Promise.resolve();
+  if(!ocrLoading) ocrLoading = new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = OCR_CDN.script; sc.onload = res; sc.onerror = () => { ocrLoading = null; rej(new Error('Could not load the photo reader')); };
+    document.head.appendChild(sc);
+  });
+  return ocrLoading;
+}
+// Make the photo easier to read: right size, grayscale, stretched contrast
+function photoToCanvas(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const long = Math.max(img.naturalWidth, img.naturalHeight);
+      const scale = long < 1600 ? 1600 / long : long > 2600 ? 2600 / long : 1;
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+      let lo = 255, hi = 0; const gray = new Uint8ClampedArray(px.length / 4);
+      for(let i = 0, j = 0; i < px.length; i += 4, j++){ const v = (px[i]*0.299 + px[i+1]*0.587 + px[i+2]*0.114) | 0; gray[j] = v; if(v < lo) lo = v; if(v > hi) hi = v; }
+      const span = Math.max(1, hi - lo);
+      for(let i = 0, j = 0; i < px.length; i += 4, j++){ const v = ((gray[j] - lo) * 255 / span) | 0; px[i] = px[i+1] = px[i+2] = v; }
+      g.putImageData(d, 0, 0); URL.revokeObjectURL(url); res(c);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("That photo couldn't be opened")); };
+    img.src = url;
+  });
+}
+async function readSchedulePhoto(file, onPct){
+  await loadOCR();
+  const canvas = await photoToCanvas(file);
+  const worker = await Tesseract.createWorker('eng', 1, {
+    workerPath: OCR_CDN.worker, corePath: OCR_CDN.core, langPath: OCR_CDN.lang,
+    logger: m => { if(m.status === 'recognizing text' && onPct) onPct(Math.round(m.progress * 100)); },
+  });
+  try{
+    await worker.setParameters({ preserve_interword_spaces: '1' });
+    const { data } = await worker.recognize(canvas);
+    return String(data.text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  } finally { await worker.terminate(); }
+}
+
+// Finds games in OCR'd lines. Handles "12/9", "12-9-25", "Dec 9", "December 9", "9-Dec",
+// times like "6:00 PM", "6pm", "7:30p", "6:00" (no am/pm → afternoon/evening), and
+// vs / @ / at / Home / Away. A missing year is filled in for this school year.
+const PHOTO_DAY = /\b(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday)?\.?\b/ig;
+function photoYear(mo, da){
+  const now = new Date(), y = now.getFullYear();
+  const cand = new Date(y, mo - 1, da);
+  const monthsBack = (now - cand) / (30.4 * 864e5);
+  if(monthsBack > 3) return y + 1;    // e.g. a January game read in December
+  if(monthsBack < -9) return y - 1;   // e.g. a December game read in January
+  return y;
+}
+function parsePhotoLine(line){
+  let rest = ' ' + line + ' ';
+  let mo, da, yr, m;
+  // fix common OCR slips inside dates/times: O→0, l/I→1
+  rest = rest.replace(/\b([0-9OIl]{1,2})[\/\-.]([0-9OIl]{1,2})(?:[\/\-.]([0-9OIl]{2,4}))?\b/g, (all, a, b, c) => all.replace(/[O]/g, '0').replace(/[Il]/g, '1'));
+  if((m = /\b(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?\b/.exec(rest)) && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31){
+    mo = +m[1]; da = +m[2]; yr = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : 0;
+  } else if((m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s*(\d{4}))?/i.exec(rest))){
+    mo = PDF_MONTHS[m[1].toLowerCase().slice(0, 4)] || PDF_MONTHS[m[1].toLowerCase().slice(0, 3)]; da = +m[2]; yr = m[3] ? +m[3] : 0;
+  } else if((m = /\b(\d{1,2})[\s\-]+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/i.exec(rest))){
+    da = +m[1]; mo = PDF_MONTHS[m[2].toLowerCase().slice(0, 4)] || PDF_MONTHS[m[2].toLowerCase().slice(0, 3)]; yr = 0;
+  } else return null;
+  if(!mo || !da || da > 31) return null;
+  rest = rest.slice(0, m.index) + ' ' + rest.slice(m.index + m[0].length);
+  if(!yr) yr = photoYear(mo, da);
+
+  // time
+  let time = '';
+  const tm = /\b(\d{1,2})(?::|\.)?(\d{2})?\s*([ap])\.?\s*m?\.?(?=\W|$)|\b(\d{1,2})[:.](\d{2})\b/i.exec(rest);
+  if(tm){
+    let hh = +(tm[1] || tm[4]), mm = tm[2] || tm[5] || '00', ap = (tm[3] || '').toLowerCase();
+    if(hh <= 23 && +mm < 60){
+      if(ap === 'p' && hh < 12) hh += 12;
+      else if(ap === 'a' && hh === 12) hh = 0;
+      else if(!ap && hh >= 1 && hh <= 9) hh += 12; // games without am/pm are almost always afternoon/evening
+      time = `${pad(hh)}:${mm}`;
+      rest = rest.slice(0, tm.index) + ' ' + rest.slice(tm.index + tm[0].length);
+    }
+  }
+  rest = rest.replace(PHOTO_DAY, ' ').replace(/\b(TBA|TBD)\b/ig, ' ');
+
+  // home / away / opponent
+  let location = '';
+  if(/\bhome\b|\(h\)/i.test(rest)){ location = 'Home'; rest = rest.replace(/\bhome\b|\(h\)/ig, ' '); }
+  if(/\baway\b|\(a\)/i.test(rest)){ location = 'Away'; rest = rest.replace(/\baway\b|\(a\)/ig, ' '); }
+  let name = rest.replace(/[|_~*•·]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:\-–—]+|[\s,;:\-–—]+$/g, '').trim();
+  if(/^@\s*/.test(name) || /^at\s+/i.test(name)){ name = '@ ' + name.replace(/^(@|at)\s*/i, ''); if(!location) location = 'Away'; }
+  else if(/^(vs\.?|v\.?)\s+/i.test(name)){ name = 'vs ' + name.replace(/^(vs\.?|v\.?)\s+/i, ''); if(!location) location = 'Home'; }
+  else if(name && location === 'Home') name = 'vs ' + name;
+  else if(name && location === 'Away') name = '@ ' + name;
+  if(name.replace(/[^a-z]/ig, '').length < 2) name = '';
+  return { dateStr: `${yr}-${pad(mo)}-${pad(da)}`, time, location, eventName: name };
+}
+function parsePhotoLines(lines, bulkStudent, bulkLevel, bulkLink, bulkTitle){
+  const rows = [];
+  for(let i = 0; i < lines.length; i++){
+    const p = parsePhotoLine(lines[i]);
+    if(!p) continue;
+    // A date on its own line: take the game from the next line if that line has no date of its own
+    if(!p.eventName && i + 1 < lines.length && !parsePhotoLine(lines[i + 1])){
+      const extra = parsePhotoLine('1/1 ' + lines[i + 1]);
+      if(extra){ p.eventName = extra.eventName; if(!p.time) p.time = extra.time; if(!p.location) p.location = extra.location; i++; }
+    }
+    let eventName = p.eventName;
+    if(bulkTitle) eventName = eventName ? `${bulkTitle} ${eventName}` : bulkTitle;
+    if(!eventName) eventName = 'Game';
+    rows.push({ student: bulkStudent, eventName: eventName.slice(0, 200), dateStr: p.dateStr, time: p.time, location: p.location,
+      link: bulkLink || '', notes: '', level: bulkLevel, include: true });
+  }
+  return rows;
 }
 
 /* =========================================================
@@ -2444,7 +2600,7 @@ function normalizeCSVTime(raw){
 function showImportPreview(){
   $('#importStep1').style.display = 'none';
   $('#importStep2').style.display = 'block';
-  $('#importCount').textContent = `Found ${pendingImportRows.length} event${pendingImportRows.length===1?'':'s'}. Uncheck any you don't want to add.`;
+  $('#importCount').textContent = `Found ${pendingImportRows.length} event${pendingImportRows.length===1?'':'s'}. Uncheck any you don't want, or tap Fix to correct one.`;
   renderPreviewList();
 }
 
@@ -2457,19 +2613,42 @@ function renderPreviewList(){
     const d = row.dateStr ? parseDateStr(row.dateStr) : null;
     const dateLabel = d ? `${MON[d.getMonth()]} ${d.getDate()}` : '—';
     el.innerHTML = `
-      <input type="checkbox" ${row.include?'checked':''} data-i="${i}" data-role="inc">
+      <input type="checkbox" ${row.include?'checked':''} data-i="${i}" data-role="inc" aria-label="Add this event">
       <div class="pr-main">
         <div class="pr-title">${escapeHtml(row.eventName)}</div>
         <div class="pr-meta">${dateLabel}${row.time?' · '+formatTime12(row.time):''}${row.location?' · '+escapeHtml(row.location):''} · ${levelLabel(row.level)}</div>
+        <button type="button" class="pr-edit" data-i="${i}" data-role="edit">Fix</button>
+        <div class="pr-form" hidden>
+          <input type="text" data-i="${i}" data-role="name" value="${escapeHtml(row.eventName)}" aria-label="Event name" maxlength="200">
+          <div class="pr-form-row">
+            <input type="date" data-i="${i}" data-role="date" value="${row.dateStr||''}" aria-label="Date">
+            <input type="time" data-i="${i}" data-role="time" value="${row.time||''}" aria-label="Time">
+          </div>
+          <input type="text" data-i="${i}" data-role="loc" value="${escapeHtml(row.location||'')}" placeholder="Location" aria-label="Location" maxlength="200">
+          <button type="button" class="pr-done" data-role="done">Done</button>
+        </div>
       </div>
     `;
     container.appendChild(el);
   });
 }
 $('#previewList').addEventListener('change', e => {
-  if(e.target.dataset.role === 'inc'){
-    pendingImportRows[+e.target.dataset.i].include = e.target.checked;
-  }
+  const t = e.target, i = +t.dataset.i, row = pendingImportRows[i];
+  if(!row) return;
+  if(t.dataset.role === 'inc') row.include = t.checked;
+  if(t.dataset.role === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) row.dateStr = t.value;
+  if(t.dataset.role === 'time') row.time = t.value || '';
+});
+$('#previewList').addEventListener('input', e => {
+  const t = e.target, row = pendingImportRows[+t.dataset.i];
+  if(!row) return;
+  if(t.dataset.role === 'name') row.eventName = t.value;
+  if(t.dataset.role === 'loc') row.location = t.value;
+});
+$('#previewList').addEventListener('click', e => {
+  const t = e.target;
+  if(t.dataset.role === 'edit'){ const f = t.nextElementSibling; f.hidden = false; t.hidden = true; const n = f.querySelector('input'); if(n) n.focus(); }
+  if(t.dataset.role === 'done'){ renderPreviewList(); }
 });
 
 $('#confirmImportBtn').onclick = async () => {
