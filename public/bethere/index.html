@@ -2279,11 +2279,24 @@ function photoToCanvas(file){
       const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
       const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
-      const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
-      let lo = 255, hi = 0; const gray = new Uint8ClampedArray(px.length / 4);
-      for(let i = 0, j = 0; i < px.length; i += 4, j++){ const v = (px[i]*0.299 + px[i+1]*0.587 + px[i+2]*0.114) | 0; gray[j] = v; if(v < lo) lo = v; if(v > hi) hi = v; }
-      const span = Math.max(1, hi - lo);
-      for(let i = 0, j = 0; i < px.length; i += 4, j++){ const v = ((gray[j] - lo) * 255 / span) | 0; px[i] = px[i+1] = px[i+2] = v; }
+      const d = g.getImageData(0, 0, c.width, c.height), px = d.data, W = c.width, H = c.height;
+      // 1) grayscale  2) black-and-white at the best split (Otsu)  3) erase table grid lines, which confuse the reader
+      const gray = new Uint8Array(W * H), hist = new Array(256).fill(0);
+      for(let i = 0, j = 0; i < px.length; i += 4, j++){ const v = (px[i]*0.299 + px[i+1]*0.587 + px[i+2]*0.114) | 0; gray[j] = v; hist[v]++; }
+      let sum = 0; for(let t = 0; t < 256; t++) sum += t * hist[t];
+      let sumB = 0, wB = 0, best = 0, thr = 128;
+      for(let t = 0; t < 256; t++){ wB += hist[t]; if(!wB) continue; const wF = W*H - wB; if(!wF) break; sumB += t * hist[t];
+        const mB = sumB / wB, mF = (sum - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF); if(between > best){ best = between; thr = t; } }
+      let darkCount = 0; const ink = new Uint8Array(W * H);
+      for(let j = 0; j < W*H; j++){ if(gray[j] < thr){ ink[j] = 1; darkCount++; } }
+      if(darkCount > W*H/2) for(let j = 0; j < W*H; j++) ink[j] ^= 1; // light text on dark: flip
+      // a row or column that is mostly ink along a long run is a grid line
+      const runMin = (len) => Math.max(60, len * 0.35);
+      for(let y = 0; y < H; y++){ let run = 0, start = 0;
+        for(let x = 0; x <= W; x++){ const on = x < W && ink[y*W + x]; if(on){ if(!run) start = x; run++; } else { if(run >= runMin(W)) for(let k = start; k < x; k++) ink[y*W + k] = 2; run = 0; } } }
+      for(let x = 0; x < W; x++){ let run = 0, start = 0;
+        for(let y = 0; y <= H; y++){ const on = y < H && ink[y*W + x]; if(on){ if(!run) start = y; run++; } else { if(run >= runMin(H)) for(let k = start; k < y; k++) ink[k*W + x] = 2; run = 0; } } }
+      for(let i = 0, j = 0; i < px.length; i += 4, j++){ const v = ink[j] === 1 ? 0 : 255; px[i] = px[i+1] = px[i+2] = v; }
       g.putImageData(d, 0, 0); URL.revokeObjectURL(url); res(c);
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("That photo couldn't be opened")); };
@@ -2298,7 +2311,7 @@ async function readSchedulePhoto(file, onPct){
     logger: m => { if(m.status === 'recognizing text' && onPct) onPct(Math.round(m.progress * 100)); },
   });
   try{
-    await worker.setParameters({ preserve_interword_spaces: '1' });
+    await worker.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: '6' }); // 6 = read it as one block of rows, best for schedules
     const { data } = await worker.recognize(canvas);
     return String(data.text || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   } finally { await worker.terminate(); }
@@ -2308,8 +2321,14 @@ async function readSchedulePhoto(file, onPct){
 // times like "6:00 PM", "6pm", "7:30p", "6:00" (no am/pm → afternoon/evening), and
 // vs / @ / at / Home / Away. A missing year is filled in for this school year.
 const PHOTO_DAY = /\b(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday)?\.?\b/ig;
-function photoYear(mo, da){
+const DOW_KEYS = ['sun','mon','tue','wed','thu','fri','sat'];
+function photoYear(mo, da, dow){
   const now = new Date(), y = now.getFullYear();
+  // If the schedule gives the weekday, pick the nearby year where the date falls on that day
+  if(dow >= 0){
+    const fits = [y, y + 1, y - 1].filter(yy => new Date(yy, mo - 1, da).getDay() === dow);
+    if(fits.length === 1) return fits[0];
+  }
   const cand = new Date(y, mo - 1, da);
   const monthsBack = (now - cand) / (30.4 * 864e5);
   if(monthsBack > 3) return y + 1;    // e.g. a January game read in December
@@ -2330,7 +2349,8 @@ function parsePhotoLine(line){
   } else return null;
   if(!mo || !da || da > 31) return null;
   rest = rest.slice(0, m.index) + ' ' + rest.slice(m.index + m[0].length);
-  if(!yr) yr = photoYear(mo, da);
+  const dm = /\b(sun|mon|tue|wed|thu|fri|sat)/i.exec(line);
+  if(!yr) yr = photoYear(mo, da, dm ? DOW_KEYS.indexOf(dm[1].toLowerCase()) : -1);
 
   // time
   let time = '';
@@ -2351,7 +2371,9 @@ function parsePhotoLine(line){
   let location = '';
   if(/\bhome\b|\(h\)/i.test(rest)){ location = 'Home'; rest = rest.replace(/\bhome\b|\(h\)/ig, ' '); }
   if(/\baway\b|\(a\)/i.test(rest)){ location = 'Away'; rest = rest.replace(/\baway\b|\(a\)/ig, ' '); }
-  let name = rest.replace(/[|_~*•·]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:\-–—]+|[\s,;:\-–—]+$/g, '').trim();
+  // a lone capital H or A (a Home/Away column)
+  if(!location){ const ha = /(^|\s)([HA])(?=\s|$)/.exec(rest); if(ha){ location = ha[2] === 'H' ? 'Home' : 'Away'; rest = rest.slice(0, ha.index) + ' ' + rest.slice(ha.index + ha[0].length); } }
+  let name = rest.replace(/[|_~*•·“”"‘’`]+/g, ' ').replace(/\/I(?=[A-Z])/g, '/').replace(/\s+/g, ' ').replace(/^[\s,;:\-–—]+|[\s,;:\-–—]+$/g, '').trim();
   if(/^@\s*/.test(name) || /^at\s+/i.test(name)){ name = '@ ' + name.replace(/^(@|at)\s*/i, ''); if(!location) location = 'Away'; }
   else if(/^(vs\.?|v\.?)\s+/i.test(name)){ name = 'vs ' + name.replace(/^(vs\.?|v\.?)\s+/i, ''); if(!location) location = 'Home'; }
   else if(name && location === 'Home') name = 'vs ' + name;
