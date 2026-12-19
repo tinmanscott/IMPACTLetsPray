@@ -156,6 +156,18 @@
   .week .art.wide { width: 300px; }
   @media (max-width: 640px) { .week { grid-template-columns: 1fr; padding: 20px; } .week .art { width: 100%; max-width: 260px; } .week .art.wide { max-width: none; } }
 
+  /* Series message titles on the home card */
+  .sl-head { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .series-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .series-list li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 10px; }
+  .series-list li.now { background: color-mix(in srgb, var(--orange) 14%, transparent); }
+  .sl-date { font-size: 13.5px; font-weight: 700; color: var(--muted); }
+  .series-list li.now .sl-date { color: var(--orange); }
+  .sl-title a { color: var(--head); font-weight: 600; font-size: 17px; text-decoration: none; }
+  .sl-title a:hover { text-decoration: underline; }
+  .series-list li.now .sl-title a { font-weight: 800; }
+  .sl-tag { margin-left: 8px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: var(--orange); padding: 2px 8px; border-radius: 999px; vertical-align: 2px; }
+
   /* Announcements */
   .news { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; margin-top: 18px; align-items: start; }
   .news.one { grid-template-columns: 1fr; }
@@ -863,6 +875,28 @@
     return items.length ? box : null;
   }
 
+  // This week's and the upcoming message titles in the series, for the home page card
+  function seriesTitles(sr, cw) {
+    var weeks = sortedWeeks(sr), today = ymd(new Date());
+    var start = weeks.findIndex(function (x) { return x.date === cw.week.date; });
+    var list = el("ol", { "class": "series-list" });
+    weeks.slice(Math.max(0, start)).forEach(function (x, i) {
+      var cur = i === 0 && !cw.upcoming;
+      var label = new Date(x.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      list.appendChild(el("li", { "class": cur ? "now" : "" }, [
+        el("span", { "class": "sl-date", text: label }),
+        el("span", { "class": "sl-title" }, [
+          rlink(cur ? "/this-week" : "/week/" + x.date, "", "", x.title || ("Week " + (start + i + 1))),
+          cur ? el("span", { "class": "sl-tag", text: "This week" }) : null
+        ])
+      ]));
+    });
+    return el("div", { style: "margin-top:12px" }, [
+      el("p", { "class": "sl-head", text: "Week " + cw.number + " of " + cw.total + (cw.total - cw.number > 0 ? " · " + (cw.upcoming ? "Message titles" : "This week and what’s next") : " · Last week of the series") }),
+      list
+    ]);
+  }
+
   function render(d) {
     var c = d.content || {};
     document.title = (c.name || "Living Hope Students") + " · Findlay, OH";
@@ -948,9 +982,9 @@
       if (art) wk.appendChild(el("div", { "class": "art" }, [artImg(art, d.series.name)]));
       var w = cw.week;
       var body = el("div", null, [
-        el("p", { "class": "eyebrow", text: cw.upcoming ? "Starting soon at IMPACT" : "This week at IMPACT" }),
+        el("p", { "class": "eyebrow", text: cw.upcoming ? "Coming soon at IMPACT" : "What we’re talking about at IMPACT" }),
         el("h2", { text: d.series.name || "Our teaching series" }),
-        el("p", { style: "margin-top:6px;font-size:18px", text: "Week " + cw.number + " of " + cw.total + (w.title ? ": " + w.title : "") }),
+        seriesTitles(d.series, cw),
         w.verseText ? el("div", { "class": "verse" }, [el("p", { text: "“" + w.verseText.replace(/^[“"]|[”"]$/g, "") + "”" }), el("cite", { text: w.verseRef || "" })]) : null,
         el("div", { "class": "actions" }, [
           rlink("/this-week", "", "btn orange", cw.upcoming ? "See what’s coming" : "Read this week’s recap"),
