@@ -156,6 +156,21 @@
   .week .art.wide { width: 300px; }
   @media (max-width: 640px) { .week { grid-template-columns: 1fr; padding: 20px; } .week .art { width: 100%; max-width: 260px; } .week .art.wide { max-width: none; } }
 
+  /* Announcements */
+  .news { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; margin-top: 18px; align-items: start; }
+  .news.one { grid-template-columns: 1fr; }
+  .news-card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; }
+  .news.one .news-card.has-img { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .news-img { background: var(--card); display: flex; align-items: center; justify-content: center; }
+  .news-img img { width: 100%; height: auto; max-height: 460px; object-fit: contain; display: block; }
+  .news-body { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 8px; }
+  .news-body h3 { font-size: 21px; }
+  .news-body p { white-space: pre-line; overflow-wrap: anywhere; }
+  .news-body a.inline { color: var(--soft-blue); }
+  .news-body .btn { align-self: flex-start; margin-top: 6px; }
+  @media (max-width: 760px) { .news.one .news-card.has-img { display: flex; } }
+  .pv-block .news { margin-top: 12px; }
+
   /* Weekly calendar */
   .wk-cal { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; }
   .wk-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
@@ -194,6 +209,28 @@
     .wk-day.past.empty { display: none; }
   }
   .ev-sub { color: var(--muted); margin-top: 6px; }
+  /* Month view */
+  .wk-range-wrap { display: inline-flex; align-items: center; gap: 8px; }
+  .mo-nav { border: 1px solid var(--line); background: var(--card); color: var(--head); width: 36px; height: 36px; border-radius: 50%; font-size: 20px; line-height: 1; cursor: pointer; }
+  .mo-nav:disabled { opacity: .35; cursor: default; }
+  .mo-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 14px; }
+  .mo-dn { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: center; padding-bottom: 4px; }
+  .mo-day { background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 96px; padding: 5px; display: flex; flex-direction: column; gap: 3px; text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+  .mo-day.out { opacity: .35; }
+  .mo-day.past { opacity: .55; }
+  .mo-day.today { border-color: var(--blue); box-shadow: inset 0 3px 0 var(--blue); }
+  .mo-day.sel { outline: 2px solid var(--soft-blue); outline-offset: -2px; }
+  .mo-num { font-family: var(--display); font-weight: 800; font-size: 15px; color: var(--head); }
+  .mo-ev { display: block; font-size: 12px; font-weight: 600; color: var(--head); border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); border-radius: 5px; padding: 2px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mo-more { font-size: 11.5px; color: var(--muted); padding-left: 3px; }
+  .mo-dots { display: none; gap: 3px; flex-wrap: wrap; }
+  .wk-dayhead { font-family: var(--display); font-weight: 800; color: var(--head); font-size: 18px; margin: 14px 0 4px; }
+  .wk-daylist { display: flex; flex-direction: column; gap: 10px; }
+  @media (max-width: 760px) {
+    .mo-day { min-height: 54px; align-items: center; padding: 5px 2px; }
+    .mo-ev, .mo-more { display: none; }
+    .mo-dots { display: flex; justify-content: center; }
+  }
 
   /* Events */
   .events { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 22px; }
@@ -441,6 +478,14 @@
     <div class="wrap"><div class="week" id="week"></div></div>
   </section>
 
+  <section class="block" id="news" hidden>
+    <div class="wrap">
+      <p class="eyebrow">This week at IMPACT</p>
+      <h2>Announcements</h2>
+      <div class="news" id="newsList"></div>
+    </div>
+  </section>
+
   <section class="block" id="connect">
     <div class="wrap">
       <h2>Stay Connected</h2>
@@ -515,8 +560,9 @@
           <div class="wk-tabs" role="group" aria-label="Which week">
             <button type="button" id="wkThis" aria-pressed="true">This week</button>
             <button type="button" id="wkNext" aria-pressed="false">Next week</button>
+            <button type="button" id="wkMonth" aria-pressed="false">Month</button>
           </div>
-          <span class="wk-range" id="wkRange"></span>
+          <span class="wk-range-wrap"><button type="button" class="mo-nav" id="moPrev" aria-label="Previous month" hidden>‹</button><span class="wk-range" id="wkRange"></span><button type="button" class="mo-nav" id="moNext" aria-label="Next month" hidden>›</button></span>
           <div class="wk-key" id="wkKey"></div>
         </div>
         <div class="wk-grid" id="wkGrid"></div>
@@ -675,7 +721,7 @@
   /* Weekly calendar: Sunday to Saturday, this week or next, from the BAND calendars picked in admin */
   var CAL_C = { blue: "#3d59a8", green: "#4cad3b", orange: "#e95e24", gold: "#e6b34a" };
   var DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  var weekOffset = 0, openEv = null;
+  var weekOffset = 0, openEv = null, monthView = false, moOffset = 0, selDay = null;
   function addDays(ymdStr, n) { var t = new Date(ymdStr + "T12:00:00"); t.setDate(t.getDate() + n); return ymd(t); }
   function evTime(e) { return e.allDay || !e.start || e.start.length <= 10 ? "All day" : new Date(e.start).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(":00", ""); }
   function evOnDay(e, day) {
@@ -693,8 +739,12 @@
     var key = $("wkKey"); key.textContent = "";
     (d.calendars || []).forEach(function (cl) { key.appendChild(el("span", null, [el("i", { "class": "dot", style: "--c:" + (CAL_C[cl.color] || CAL_C.blue) }), cl.name])); });
     function draw() {
-      $("wkThis").setAttribute("aria-pressed", String(weekOffset === 0));
-      $("wkNext").setAttribute("aria-pressed", String(weekOffset === 1));
+      $("wkThis").setAttribute("aria-pressed", String(!monthView && weekOffset === 0));
+      $("wkNext").setAttribute("aria-pressed", String(!monthView && weekOffset === 1));
+      $("wkMonth").setAttribute("aria-pressed", String(monthView));
+      $("moPrev").hidden = $("moNext").hidden = !monthView;
+      if (monthView) return drawMonth();
+      $("wkGrid").className = "wk-grid";
       var first = addDays(start0, weekOffset * 7), last = addDays(first, 6), today = ymd(new Date());
       $("wkRange").textContent = new Date(first + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) + " – " + new Date(last + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
       var grid = $("wkGrid"); grid.textContent = "";
@@ -719,8 +769,40 @@
       }
       if (!shown) grid.appendChild(el("p", { "class": "wk-empty", style: "grid-column:1/-1", text: "Nothing on the calendar this week yet." }));
     }
-    function showDetail(e, day) {
+    // Month view: this month and the next three; tap a day to see its events below
+    function drawMonth() {
+      var now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth() + moOffset, 1);
+      var today = ymd(now), monthKey = ymd(m0).slice(0, 7);
+      $("wkRange").textContent = m0.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      $("moPrev").disabled = moOffset <= 0; $("moNext").disabled = moOffset >= 3;
+      var grid = $("wkGrid"); grid.textContent = ""; grid.className = "mo-grid";
+      DAY_SHORT.forEach(function (n) { grid.appendChild(el("div", { "class": "mo-dn", text: n })); });
+      var startDay = addDays(ymd(m0), -m0.getDay());
+      var weeks = Math.ceil((m0.getDay() + new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate()) / 7);
+      for (var i = 0; i < weeks * 7; i++) {
+        var day = addDays(startDay, i), inMonth = day.slice(0, 7) === monthKey;
+        var evs = (d.week || []).filter(function (e) { return evOnDay(e, day); });
+        var kids = [el("span", { "class": "mo-num", text: String(Number(day.slice(8))) })];
+        evs.slice(0, 3).forEach(function (e) { kids.push(el("span", { "class": "mo-ev", style: "--c:" + (CAL_C[e.color] || CAL_C.blue), text: (e.allDay ? "" : evTime(e) + " ") + (e.title || "") })); });
+        if (evs.length > 3) kids.push(el("span", { "class": "mo-more", text: "+" + (evs.length - 3) + " more" }));
+        if (evs.length) kids.push(el("span", { "class": "mo-dots" }, evs.slice(0, 4).map(function (e) { return el("i", { "class": "dot", style: "--c:" + (CAL_C[e.color] || CAL_C.blue) }); })));
+        var cell = el("button", { type: "button", "class": "mo-day" + (inMonth ? "" : " out") + (day === today ? " today" : "") + (day < today && inMonth ? " past" : "") + (selDay === day ? " sel" : ""),
+          "aria-label": new Date(day + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + ", " + (evs.length ? evs.length + " event" + (evs.length > 1 ? "s" : "") : "nothing scheduled") }, kids);
+        cell.onclick = (function (dd) { return function () { selDay = selDay === dd ? null : dd; drawMonth(); showDay(selDay); }; })(day);
+        grid.appendChild(cell);
+      }
+    }
+    function showDay(day) {
       var det = $("wkDetail"); det.textContent = "";
+      if (!day) return;
+      var evs = (d.week || []).filter(function (e) { return evOnDay(e, day); });
+      det.appendChild(el("p", { "class": "wk-dayhead", text: new Date(day + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) }));
+      if (!evs.length) { det.appendChild(el("p", { "class": "muted", text: day < ymd(new Date()) ? "This day has passed." : "Nothing on the calendar this day." })); return; }
+      var list = el("div", { "class": "wk-daylist" }); det.appendChild(list);
+      evs.forEach(function (e) { showDetail(e, day, list); });
+    }
+    function showDetail(e, day, into) {
+      var det = into || $("wkDetail"); if (!into) det.textContent = "";
       if (!e) return;
       var links = [e.link].concat(String(e.desc || "").match(/https?:\/\/[^\s<>"]+/g) || []).filter(Boolean).map(function (u) { return u.replace(/[).,;!?]+$/, ""); });
       var desc = String(e.desc || "").replace(/https?:\/\/[^\s<>"]+/g, "").replace(/\n{3,}/g, "\n\n").trim();
@@ -733,8 +815,11 @@
         links[0] ? el("a", { "class": "btn small" + (/form|regist|signup|sign-up|planning\.center|church\.?center|jotform|onechurch/i.test(links[0] + " " + (e.desc || "")) ? " orange" : " ghost"), href: links[0], target: "_blank", rel: "noopener" }, [/form|regist|signup|sign-up/i.test(links[0] + " " + (e.desc || "")) ? "Register" : "More info"]) : null
       ]));
     }
-    $("wkThis").onclick = function () { weekOffset = 0; openEv = null; showDetail(null); draw(); };
-    $("wkNext").onclick = function () { weekOffset = 1; openEv = null; showDetail(null); draw(); };
+    $("wkThis").onclick = function () { monthView = false; weekOffset = 0; openEv = null; showDetail(null); draw(); };
+    $("wkNext").onclick = function () { monthView = false; weekOffset = 1; openEv = null; showDetail(null); draw(); };
+    $("wkMonth").onclick = function () { monthView = true; selDay = null; showDetail(null); draw(); };
+    $("moPrev").onclick = function () { if (moOffset > 0) { moOffset--; selDay = null; showDetail(null); draw(); } };
+    $("moNext").onclick = function () { if (moOffset < 3) { moOffset++; selDay = null; showDetail(null); draw(); } };
     draw();
   }
 
@@ -743,6 +828,39 @@
     var img = el("img", { src: src, alt: name ? name + " series artwork" : "" });
     img.onload = function () { if (img.naturalWidth > img.naturalHeight * 1.2 && img.parentNode) img.parentNode.classList.add("wide"); };
     return img;
+  }
+
+  /* "This week at IMPACT" announcements (admin → Website → Announcements). Hidden after their "show until" date. */
+  function liveNews(c) {
+    var today = ymd(new Date());
+    return (c.announcements || []).filter(function (a) { return !a.until || a.until >= today; });
+  }
+  function linkifyText(t) {
+    var out = [], re = /https?:\/\/[^\s<>"]+/g, last = 0, m;
+    t = String(t || "");
+    while ((m = re.exec(t))) {
+      var u = m[0].replace(/[).,;!?]+$/, "");
+      out.push(t.slice(last, m.index)); out.push(el("a", { "class": "inline", href: u, target: "_blank", rel: "noopener", text: u }));
+      last = m.index + u.length; re.lastIndex = last;
+    }
+    out.push(t.slice(last));
+    return out;
+  }
+  function newsCards(c) {
+    var items = liveNews(c);
+    var box = el("div", { "class": "news" + (items.length === 1 ? " one" : "") });
+    items.forEach(function (a) {
+      var src = photo(c, "news-" + a.id);
+      box.appendChild(el("article", { "class": "news-card" + (src ? " has-img" : "") }, [
+        src ? el("div", { "class": "news-img" }, [el("img", { src: src, alt: a.title || "Announcement", loading: "lazy" })]) : null,
+        el("div", { "class": "news-body" }, [
+          a.title ? el("h3", { text: a.title }) : null,
+          a.text ? el("p", null, linkifyText(a.text)) : null,
+          a.link ? el("a", { "class": "btn small orange", href: a.link, target: "_blank", rel: "noopener", text: a.linkLabel || "Learn more" }) : null
+        ])
+      ]));
+    });
+    return items.length ? box : null;
   }
 
   function render(d) {
@@ -843,6 +961,11 @@
       wk.appendChild(body);
       if (!art) wk.style.gridTemplateColumns = "1fr";
     }
+
+    // Announcements (home page, under this week's lesson)
+    var nl = $("newsList"), cards = newsCards(c);
+    nl.replaceWith(cards ? (cards.id = "newsList", cards) : el("div", { "class": "news", id: "newsList" }));
+    $("news").hidden = !cards;
 
     // Weekly calendar
     drawWeekCal(d);
@@ -1107,6 +1230,15 @@
       ])
     ]);
     wrap.appendChild(head);
+
+    // This week's announcements (only on the current week's page)
+    var news = (!date || isNow || (upcoming && idx === 0)) ? newsCards(DATA.content || {}) : null;
+    if (news) {
+      wrap.appendChild(el("section", { "class": "pv-block no-print", "data-section": "news" }, [
+        el("p", { "class": "eyebrow", text: "Also this week at IMPACT" }), el("h2", { text: "Announcements" }), news
+      ]));
+      jump.insertBefore(rlink(current.path, "news", "", "Announcements"), jump.firstChild);
+    }
 
     // The message (students' page)
     if (!parentMode) {

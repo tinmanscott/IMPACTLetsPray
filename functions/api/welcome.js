@@ -4,12 +4,12 @@
 // GET    /api/welcome?photo=<slot>   → the JPEG for that photo slot  (anyone)
 // POST   /api/welcome  JSON content  → save the text and links       (admin)
 // POST   /api/welcome { action: "importCanva" } → one-time copy of the photos from the old Canva site (admin)
-// POST   /api/welcome?photo=<slot>  (form: photo) → replace a photo  (admin; slots include staff-<id> for team photos)
+// POST   /api/welcome?photo=<slot>  (form: photo) → replace a photo  (admin; slots include staff-<id> for team photos, news-<id> for announcement graphics)
 // DELETE /api/welcome?photo=<slot>   → remove a photo                (admin)
 // Access is checked in _middleware.js. Events come from the BAND calendars picked for the website
 // (by default, the one with "event" in its name). Only public-facing fields are sent.
 import { json } from "../../lib/auth.js";
-import { loadContent, cleanContent, PHOTO_SLOTS, STAFF_SLOT } from "../../lib/welcome.js";
+import { loadContent, cleanContent, PHOTO_SLOTS, STAFF_SLOT, NEWS_SLOT } from "../../lib/welcome.js";
 import { loadCalendars, feedEvents, cleanBandDesc } from "../../lib/calendar.js";
 
 const MAX_BYTES = 1024 * 1024;
@@ -30,7 +30,7 @@ export async function onRequest(context) {
   const kv = env.INTERCEDE_KV;
   const url = new URL(request.url);
   const slot = url.searchParams.get("photo");
-  if (slot !== null && !PHOTO_SLOTS.includes(slot) && !STAFF_SLOT.test(slot)) return json({ error: "Unknown photo" }, 400);
+  if (slot !== null && !PHOTO_SLOTS.includes(slot) && !STAFF_SLOT.test(slot) && !NEWS_SLOT.test(slot)) return json({ error: "Unknown photo" }, 400);
 
   if (request.method === "GET") {
     if (slot) {
@@ -61,12 +61,12 @@ export async function onRequest(context) {
       const t = new Date(todayET + "T12:00:00Z");
       t.setUTCDate(t.getUTCDate() - t.getUTCDay());
       weekStart = t.toISOString().slice(0, 10);
-      const e14 = new Date(t); e14.setUTCDate(e14.getUTCDate() + 14);
+      const e14 = new Date(t); e14.setUTCDate(e14.getUTCDate() + 126); // this week, next week, and the month view (about 4 months)
       const weekEnd = e14.toISOString().slice(0, 10);
       week = all.filter(e => weekly.includes(e._cal))
         .filter(e => { const s0 = String(e.start || "").slice(0, 10), e0 = String(e.end || e.start || "").slice(0, 10); return s0 < weekEnd && (e0 >= weekStart || s0 >= weekStart); })
         .sort((a, b) => String(a.start).localeCompare(String(b.start)))
-        .slice(0, 120)
+        .slice(0, 400)
         .map(pick);
       calendars = weekly.map(c => ({ name: c.name || "", color: c.color || "blue" }));
     } catch (_e) { events = []; week = []; }
@@ -141,10 +141,10 @@ export async function onRequest(context) {
     }
     const prev = await loadContent(kv);
     const content = cleanContent(body || {}, prev);
-    // Remove photos of people taken off the team
-    const keep = new Set(content.staff.map(x => `staff-${x.id}`));
+    // Remove photos of people taken off the team, and graphics of removed announcements
+    const keep = new Set([...content.staff.map(x => `staff-${x.id}`), ...content.announcements.map(x => `news-${x.id}`)]);
     for (const k of Object.keys(content.photos)) {
-      if (k.startsWith("staff-") && !keep.has(k)) { await kv.delete(`welcome:photo:${k}`); delete content.photos[k]; }
+      if ((k.startsWith("staff-") || k.startsWith("news-")) && !keep.has(k)) { await kv.delete(`welcome:photo:${k}`); delete content.photos[k]; }
     }
     await kv.put("welcome:content", JSON.stringify(content));
     return json({ ok: true, content });

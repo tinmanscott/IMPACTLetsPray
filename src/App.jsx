@@ -2992,6 +2992,46 @@ function WebsiteEditor() {
         </>
       ), "Shows on the website’s Resources page, where parents and students can filter by who it’s for. Each needs a title and a link (a website, video, PDF in Google Drive, reading plan and so on). Click Save website after changes.")}
 
+      {box("This week at IMPACT: announcements", (
+        <>
+          {(c.announcements || []).map((a, i) => {
+            const setA = (k, v) => set("announcements", c.announcements.map((x, j) => j === i ? { ...x, [k]: v } : x));
+            const move = d => { const l = c.announcements.slice(); const [x] = l.splice(i, 1); l.splice(i + d, 0, x); set("announcements", l); };
+            const slot = `news-${a.id}`, src = photoSrc(slot);
+            const expired = a.until && a.until < new Date().toLocaleDateString("en-CA");
+            return (
+              <div key={a.id} style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:10, padding:10, display:"flex", flexDirection:"column", gap:8, opacity: expired ? 0.6 : 1 }}>
+                <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+                  <div style={{ width:96, height:64, borderRadius:8, overflow:"hidden", background:C.faint, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                    {src ? <img src={src} alt="" style={{ width:"100%", height:"100%", objectFit:"contain" }} /> : <Camera size={18} color={C.muted} />}
+                  </div>
+                  <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+                    <button onClick={() => { slotRef.current = slot; fileRef.current && fileRef.current.click(); }} disabled={!!busySlot} style={{ ...S.cancelBtn, padding:"6px 10px", fontSize:12 }}>{busySlot === slot ? "Uploading…" : src ? "Change graphic" : "Add graphic"}</button>
+                    {src && <button onClick={() => removePhoto(slot)} style={{ background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", textAlign:"left", padding:0 }}>Remove graphic</button>}
+                  </div>
+                  <div style={{ marginLeft:"auto", display:"flex", gap:4 }}>
+                    <button onClick={() => move(-1)} disabled={i === 0} aria-label="Move up" style={{ ...S.cancelBtn, padding:"4px 9px", opacity: i === 0 ? 0.4 : 1 }}>↑</button>
+                    <button onClick={() => move(1)} disabled={i === c.announcements.length - 1} aria-label="Move down" style={{ ...S.cancelBtn, padding:"4px 9px", opacity: i === c.announcements.length - 1 ? 0.4 : 1 }}>↓</button>
+                  </div>
+                </div>
+                <div><label style={lbl}>Title</label><input value={a.title} onChange={e => setA("title", e.target.value)} placeholder="e.g. Winter Retreat sign-ups are open" style={field} /></div>
+                <div><label style={lbl}>Details</label><textarea value={a.text} onChange={e => setA("text", e.target.value)} rows={3} placeholder="What, when, cost, what to bring…" style={{ ...field, resize:"vertical" }} /></div>
+                <div style={{ display:"grid", gridTemplateColumns:"1fr 2fr", gap:8 }}>
+                  <div><label style={lbl}>Button {<span style={{ textTransform:"none", letterSpacing:0, fontWeight:400 }}>(optional)</span>}</label><input value={a.linkLabel} onChange={e => setA("linkLabel", e.target.value)} placeholder="Sign up" style={field} /></div>
+                  <div><label style={lbl}>Button link</label><input value={a.link} onChange={e => setA("link", e.target.value)} placeholder="https://…" style={field} /></div>
+                </div>
+                <div style={{ display:"flex", alignItems:"flex-end", gap:10 }}>
+                  <div><label style={lbl}>Show until {<span style={{ textTransform:"none", letterSpacing:0, fontWeight:400 }}>(optional)</span>}</label><input type="date" value={a.until} onChange={e => setA("until", e.target.value)} style={{ ...field, width:"auto" }} /></div>
+                  {expired && <span style={{ fontSize:12, color:C.muted, paddingBottom:8 }}>Past this date, so it’s hidden</span>}
+                  <button onClick={() => set("announcements", c.announcements.filter((_, j) => j !== i))} style={{ marginLeft:"auto", background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", paddingBottom:8 }}>Remove</button>
+                </div>
+              </div>
+            );
+          })}
+          <button onClick={() => set("announcements", [...(c.announcements || []), { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join(""), title:"", text:"", linkLabel:"", link:"", until:"" }])} style={{ ...S.cancelBtn, alignSelf:"flex-start" }}>+ Add an announcement</button>
+        </>
+      ), "Shows on the website home page under this week’s lesson, and at the top of the This Week and Parent Recap pages. Use it for anything that isn’t the lesson: sign-ups, trips, schedule changes. Any graphic shape works (it isn’t cropped); 1080×1080 or 1920×1080 both look good. Set “Show until” and it hides itself after that day. Click Save website after changes.")}
+
       {box("Meet the team", (
         <>
           {(c.staff || []).map((p, i) => {
