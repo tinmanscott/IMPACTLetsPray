@@ -2994,43 +2994,92 @@ function WebsiteEditor() {
 
       {box("This week at IMPACT: announcements", (
         <>
-          {(c.announcements || []).map((a, i) => {
-            const setA = (k, v) => set("announcements", c.announcements.map((x, j) => j === i ? { ...x, [k]: v } : x));
-            const move = d => { const l = c.announcements.slice(); const [x] = l.splice(i, 1); l.splice(i + d, 0, x); set("announcements", l); };
-            const slot = `news-${a.id}`, src = photoSrc(slot);
-            const expired = a.until && a.until < new Date().toLocaleDateString("en-CA");
+          {[
+            ["weekly", "This week’s highlights", "Short, this-week items: schedule changes, what to bring Sunday, a reminder. Set “Show until” so each one hides itself after this week.", "+ Add a weekly highlight"],
+            ["event", "Upcoming events", "Retreats, trips, camps and special events, with dates, cost and registration. Each one gets its own page on the website (with your One Church form built in, if you add it). They show soonest first and hide themselves after the event’s last day.", "+ Add an upcoming event"],
+          ].map(([kind, heading, help, addLabel]) => {
+            const all = c.announcements || [];
+            const mine = all.map((a, i) => [a, i]).filter(([a]) => (a.kind === "event" ? "event" : "weekly") === kind);
+            const today = new Date().toLocaleDateString("en-CA");
+            const sub = <span style={{ textTransform:"none", letterSpacing:0, fontWeight:400 }}>(optional)</span>;
             return (
-              <div key={a.id} style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:10, padding:10, display:"flex", flexDirection:"column", gap:8, opacity: expired ? 0.6 : 1 }}>
-                <div style={{ display:"flex", gap:10, alignItems:"center" }}>
-                  <div style={{ width:96, height:64, borderRadius:8, overflow:"hidden", background:C.faint, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-                    {src ? <img src={src} alt="" style={{ width:"100%", height:"100%", objectFit:"contain" }} /> : <Camera size={18} color={C.muted} />}
-                  </div>
-                  <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
-                    <button onClick={() => { slotRef.current = slot; fileRef.current && fileRef.current.click(); }} disabled={!!busySlot} style={{ ...S.cancelBtn, padding:"6px 10px", fontSize:12 }}>{busySlot === slot ? "Uploading…" : src ? "Change graphic" : "Add graphic"}</button>
-                    {src && <button onClick={() => removePhoto(slot)} style={{ background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", textAlign:"left", padding:0 }}>Remove graphic</button>}
-                  </div>
-                  <div style={{ marginLeft:"auto", display:"flex", gap:4 }}>
-                    <button onClick={() => move(-1)} disabled={i === 0} aria-label="Move up" style={{ ...S.cancelBtn, padding:"4px 9px", opacity: i === 0 ? 0.4 : 1 }}>↑</button>
-                    <button onClick={() => move(1)} disabled={i === c.announcements.length - 1} aria-label="Move down" style={{ ...S.cancelBtn, padding:"4px 9px", opacity: i === c.announcements.length - 1 ? 0.4 : 1 }}>↓</button>
-                  </div>
-                </div>
-                <div><label style={lbl}>Title</label><input value={a.title} onChange={e => setA("title", e.target.value)} placeholder="e.g. Winter Retreat sign-ups are open" style={field} /></div>
-                <div><label style={lbl}>Details</label><textarea value={a.text} onChange={e => setA("text", e.target.value)} rows={3} placeholder="What, when, cost, what to bring…" style={{ ...field, resize:"vertical" }} /></div>
-                <div style={{ display:"grid", gridTemplateColumns:"1fr 2fr", gap:8 }}>
-                  <div><label style={lbl}>Button {<span style={{ textTransform:"none", letterSpacing:0, fontWeight:400 }}>(optional)</span>}</label><input value={a.linkLabel} onChange={e => setA("linkLabel", e.target.value)} placeholder="Sign up" style={field} /></div>
-                  <div><label style={lbl}>Button link</label><input value={a.link} onChange={e => setA("link", e.target.value)} placeholder="https://…" style={field} /></div>
-                </div>
-                <div style={{ display:"flex", alignItems:"flex-end", gap:10 }}>
-                  <div><label style={lbl}>Show until {<span style={{ textTransform:"none", letterSpacing:0, fontWeight:400 }}>(optional)</span>}</label><input type="date" value={a.until} onChange={e => setA("until", e.target.value)} style={{ ...field, width:"auto" }} /></div>
-                  {expired && <span style={{ fontSize:12, color:C.muted, paddingBottom:8 }}>Past this date, so it’s hidden</span>}
-                  <button onClick={() => set("announcements", c.announcements.filter((_, j) => j !== i))} style={{ marginLeft:"auto", background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", paddingBottom:8 }}>Remove</button>
-                </div>
+              <div key={kind} style={{ display:"flex", flexDirection:"column", gap:8, marginTop: kind === "event" ? 14 : 0 }}>
+                <div style={{ fontWeight:700, fontSize:14, color: kind === "event" ? C.orange : C.cream }}>{heading}</div>
+                <div style={{ fontSize:12, color:C.muted, marginTop:-4 }}>{help}</div>
+                {mine.map(([a, i], k) => {
+                  const setA = (key, v) => set("announcements", all.map((x, j) => j === i ? { ...x, [key]: v } : x));
+                  const swap = d => { const other = mine[k + d]; if (!other) return; const l = all.slice(); l[i] = all[other[1]]; l[other[1]] = all[i]; set("announcements", l); };
+                  const slot = `news-${a.id}`, src = photoSrc(slot);
+                  const hideOn = a.until || (kind === "event" ? (a.endDate || a.date) : "");
+                  const expired = hideOn && hideOn < today;
+                  return (
+                    <div key={a.id} style={{ background:C.bg, border:`1px solid ${C.border}`, borderLeft: kind === "event" ? `3px solid ${C.orange}` : `1px solid ${C.border}`, borderRadius:10, padding:10, display:"flex", flexDirection:"column", gap:8, opacity: expired ? 0.6 : 1 }}>
+                      <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+                        <div style={{ width:96, height:64, borderRadius:8, overflow:"hidden", background:C.faint, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                          {src ? <img src={src} alt="" style={{ width:"100%", height:"100%", objectFit:"contain" }} /> : <Camera size={18} color={C.muted} />}
+                        </div>
+                        <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+                          <button onClick={() => { slotRef.current = slot; fileRef.current && fileRef.current.click(); }} disabled={!!busySlot} style={{ ...S.cancelBtn, padding:"6px 10px", fontSize:12 }}>{busySlot === slot ? "Uploading…" : src ? "Change graphic" : "Add graphic"}</button>
+                          {src && <button onClick={() => removePhoto(slot)} style={{ background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", textAlign:"left", padding:0 }}>Remove graphic</button>}
+                        </div>
+                        <div style={{ marginLeft:"auto", display:"flex", gap:4 }}>
+                          {kind === "weekly" && <>
+                            <button onClick={() => swap(-1)} disabled={k === 0} aria-label="Move up" style={{ ...S.cancelBtn, padding:"4px 9px", opacity: k === 0 ? 0.4 : 1 }}>↑</button>
+                            <button onClick={() => swap(1)} disabled={k === mine.length - 1} aria-label="Move down" style={{ ...S.cancelBtn, padding:"4px 9px", opacity: k === mine.length - 1 ? 0.4 : 1 }}>↓</button>
+                          </>}
+                        </div>
+                      </div>
+                      <div><label style={lbl}>{kind === "event" ? "Event name" : "Title"}</label><input value={a.title} onChange={e => setA("title", e.target.value)} placeholder={kind === "event" ? "e.g. Winter Retreat 2027" : "e.g. No dGroups this Wednesday"} style={field} /></div>
+                      {kind === "event" && <>
+                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8 }}>
+                          <div><label style={lbl}>Starts</label><input type="date" value={a.date || ""} onChange={e => setA("date", e.target.value)} style={field} /></div>
+                          <div><label style={lbl}>Ends {sub}</label><input type="date" value={a.endDate || ""} onChange={e => setA("endDate", e.target.value)} style={field} /></div>
+                        </div>
+                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8 }}>
+                          <div><label style={lbl}>Time {sub}</label><input value={a.time || ""} onChange={e => setA("time", e.target.value)} placeholder="Leave 4 PM Fri, back 2 PM Sun" style={field} /></div>
+                          <div><label style={lbl}>Where {sub}</label><input value={a.where || ""} onChange={e => setA("where", e.target.value)} placeholder="Camp Willson" style={field} /></div>
+                        </div>
+                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8 }}>
+                          <div><label style={lbl}>Cost {sub}</label><input value={a.cost || ""} onChange={e => setA("cost", e.target.value)} placeholder="$150 ($50 deposit)" style={field} /></div>
+                          <div><label style={lbl}>Register by {sub}</label><input type="date" value={a.deadline || ""} onChange={e => setA("deadline", e.target.value)} style={field} /></div>
+                        </div>
+                      </>}
+                      <div><label style={lbl}>Details</label><textarea value={a.text} onChange={e => setA("text", e.target.value)} rows={kind === "event" ? 5 : 3} placeholder={kind === "event" ? "Who it’s for, what to bring, payment info, who to contact…" : "What students and parents need to know this week"} style={{ ...field, resize:"vertical" }} /></div>
+                      {kind === "event" && (() => {
+                        const fe = a.formEmbed;
+                        const shown = typeof fe === "string" ? fe : fe && fe.attrs ? `<script async src="${fe.src}" ${Object.entries(fe.attrs).map(([k, v]) => `${k}="${v}"`).join(" ")}></script>` : "";
+                        const ok = typeof fe === "string" ? /data-ocs-/i.test(fe) : !!(fe && fe.attrs && Object.keys(fe.attrs).length);
+                        return (
+                          <div>
+                            <label style={lbl}>One Church form on the website {sub}</label>
+                            <textarea value={shown} onChange={e => setA("formEmbed", e.target.value)} rows={3} placeholder="Paste the form’s Web Embed code from One Church" style={{ ...field, resize:"vertical", fontFamily:"ui-monospace, Menlo, monospace", fontSize:12 }} />
+                            <div style={{ fontSize:12, color: shown && !ok ? C.orange : C.muted, marginTop:4, lineHeight:1.45 }}>
+                              {shown && !ok ? "That doesn’t look like One Church’s Web Embed code (it should have data-ocs- settings in it)."
+                                : "In One Church, open the form → Share → Web Embed → show embed options (set Primary Color to #E95E24 to match the site), then copy the code here. The event gets its own page on the website with the form built in. Also paste the form’s public link below, as a backup if the form can’t load."}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                      <div style={{ display:"grid", gridTemplateColumns:"1fr 2fr", gap:8 }}>
+                        <div><label style={lbl}>Button {sub}</label><input value={a.linkLabel} onChange={e => setA("linkLabel", e.target.value)} placeholder={kind === "event" ? "Register" : "Learn more"} style={field} /></div>
+                        <div><label style={lbl}>{kind === "event" ? "Registration link (public form link)" : "Button link"}</label><input value={a.link} onChange={e => setA("link", e.target.value)} placeholder="https://…" style={field} /></div>
+                      </div>
+                      <div style={{ display:"flex", alignItems:"flex-end", gap:10 }}>
+                        <div><label style={lbl}>Show until {sub}</label><input type="date" value={a.until} onChange={e => setA("until", e.target.value)} style={{ ...field, width:"auto" }} /></div>
+                        {expired ? <span style={{ fontSize:12, color:C.muted, paddingBottom:8 }}>{a.until ? "Past this date, so it’s hidden" : "This event is over, so it’s hidden"}</span>
+                          : kind === "event" && !a.until && <span style={{ fontSize:12, color:C.muted, paddingBottom:8 }}>Blank = hides after the event ends</span>}
+                        <button onClick={() => set("announcements", all.map(x => x.id === a.id ? { ...x, kind: kind === "event" ? "weekly" : "event" } : x))} style={{ marginLeft:"auto", background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", paddingBottom:8 }}>{kind === "event" ? "Make it a weekly highlight" : "Make it an upcoming event"}</button>
+                        <button onClick={() => set("announcements", all.filter((_, j) => j !== i))} style={{ background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", paddingBottom:8 }}>Remove</button>
+                      </div>
+                    </div>
+                  );
+                })}
+                <button onClick={() => set("announcements", [...all, { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join(""), kind, title:"", text:"", linkLabel:"", link:"", until:"", ...(kind === "event" ? { date:"", endDate:"", time:"", where:"", cost:"", deadline:"", formEmbed:"" } : {}) }])} style={{ ...S.cancelBtn, alignSelf:"flex-start" }}>{addLabel}</button>
               </div>
             );
           })}
-          <button onClick={() => set("announcements", [...(c.announcements || []), { id: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join(""), title:"", text:"", linkLabel:"", link:"", until:"" }])} style={{ ...S.cancelBtn, alignSelf:"flex-start" }}>+ Add an announcement</button>
         </>
-      ), "Shows on the website home page under this week’s lesson, and at the top of the This Week and Parent Recap pages. Use it for anything that isn’t the lesson: sign-ups, trips, schedule changes. Any graphic shape works (it isn’t cropped); 1080×1080 or 1920×1080 both look good. Set “Show until” and it hides itself after that day. Click Save website after changes.")}
+      ), "Shows on the website home page under this week’s lesson in two parts, This week’s highlights and Upcoming events, and at the top of the This Week and Parent Recap pages. Any graphic shape works (it isn’t cropped); 1080×1080 or 1920×1080 both look good. Click Save website after changes.")}
 
       {box("Meet the team", (
         <>

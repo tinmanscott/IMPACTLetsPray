@@ -185,6 +185,47 @@
   .news-body .btn { align-self: flex-start; margin-top: 6px; }
   @media (max-width: 760px) { .news.one .news-card.has-img { display: flex; } }
   .pv-block .news { margin-top: 12px; }
+  .news-sub { font-size: 22px; margin-top: 30px; display: flex; align-items: center; gap: 10px; }
+  .news-sub::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--blue)); flex: none; }
+  .news-sub + .ev-sub { margin-top: 4px; }
+  .news-group:first-child .news-sub { margin-top: 18px; }
+
+  /* Upcoming events (announcements marked "Upcoming event") */
+  .up-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; margin-top: 16px; align-items: start; }
+  .up-list.one { grid-template-columns: 1fr; }
+  .up-card { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--orange); border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; }
+  .up-list.one .up-card.has-img { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .up-main { padding: 18px 20px 20px; display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-content: start; }
+  .up-main.nodate { grid-template-columns: 1fr; }
+  .up-main .date { background: var(--orange); color: #fff; border-radius: 12px; text-align: center; padding: 8px 4px; font-family: var(--display); line-height: 1.05; align-self: start; }
+  .up-main .date .m { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  .up-main .date .d { font-size: 28px; font-weight: 700; }
+  .up-main h3 { font-size: 21px; }
+  .up-facts { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+  .up-facts li { display: flex; gap: 8px; }
+  .up-facts b { color: var(--muted); font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; min-width: 62px; padding-top: 2px; }
+  .up-due { display: inline-block; margin-top: 10px; font-size: 13.5px; font-weight: 700; color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent); padding: 4px 10px; border-radius: 999px; }
+  .up-due.soon { color: #fff; background: var(--orange); }
+  .up-main .desc { margin-top: 10px; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .evp-head .desc { margin-top: 16px; font-size: 16.5px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+  .up-main .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  @media (max-width: 760px) { .up-list.one .up-card.has-img { display: flex; } }
+  .up-card .news-img img { max-height: 300px; }
+  .up-card h3 a { color: inherit; text-decoration: none; }
+  .up-card h3 a:hover { text-decoration: underline; }
+
+  /* An upcoming event's own page (/event/<id>) with the One Church sign-up form inside the site */
+  .evp-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: start; }
+  .evp-head.noart { grid-template-columns: 1fr; }
+  .evp-art { background: var(--card); border-radius: 20px; overflow: hidden; }
+  .evp-art img { width: 100%; height: auto; display: block; }
+  .evp-head h1 { font-size: clamp(30px, 5vw, 46px); }
+  .evp-head .up-facts { font-size: 17px; gap: 8px; margin-top: 16px; }
+  .evp-head .up-facts b { min-width: 74px; font-size: 13px; }
+  .evp-head .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .evp-form { margin-top: 16px; background: #fff; color: #1c1d20; border-radius: 16px; padding: 10px; min-height: 160px; }
+  .evp-form .loading { color: #6b6f76; padding: 20px; font-size: 15px; }
+  @media (max-width: 760px) { .evp-head { grid-template-columns: 1fr; gap: 20px; } }
 
   /* Weekly calendar */
   .wk-cal { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; }
@@ -497,7 +538,7 @@
     <div class="wrap">
       <p class="eyebrow">This week at IMPACT</p>
       <h2>Announcements</h2>
-      <div class="news" id="newsList"></div>
+      <div id="newsList"></div>
     </div>
   </section>
 
@@ -595,7 +636,7 @@
         <div id="wkDetail"></div>
       </div>
       <h3 style="margin-top:40px; font-size:24px">Special events &amp; trips</h3>
-      <p class="ev-sub">Retreats, camps and monthly activities. Sign up early!</p>
+      <p class="ev-sub">Retreats, camps and monthly activities. Sign up early!<span id="upLink" hidden> <a href="#news" style="color:var(--soft-blue)">See details and registration for upcoming events</a></span></p>
       <div class="events" id="eventList"></div>
     </div>
   </section>
@@ -864,10 +905,14 @@
     return img;
   }
 
-  /* "This week at IMPACT" announcements (admin → Website → Announcements). Hidden after their "show until" date. */
+  /* "This week at IMPACT" announcements (admin → Website → Announcements): weekly highlights and upcoming events.
+     Hidden after their "show until" date; an upcoming event without one hides after its last day. */
   function liveNews(c) {
     var today = ymd(new Date());
-    return (c.announcements || []).filter(function (a) { return !a.until || a.until >= today; });
+    return (c.announcements || []).filter(function (a) {
+      var until = a.until || (a.kind === "event" ? (a.endDate || a.date) : "");
+      return !until || until >= today;
+    });
   }
   function linkifyText(t) {
     var out = [], re = /https?:\/\/[^\s<>"]+/g, last = 0, m;
@@ -880,8 +925,7 @@
     out.push(t.slice(last));
     return out;
   }
-  function newsCards(c) {
-    var items = liveNews(c);
+  function weeklyCards(items, c) {
     var box = el("div", { "class": "news" + (items.length === 1 ? " one" : "") });
     items.forEach(function (a) {
       var src = photo(c, "news-" + a.id);
@@ -894,7 +938,131 @@
         ])
       ]));
     });
-    return items.length ? box : null;
+    return box;
+  }
+
+  // Upcoming events: retreats, trips and special events with dates, cost and a registration link
+  function dayOf(s) { return new Date(s + "T12:00:00"); }
+  function eventWhen(a) {
+    if (!a.date) return "";
+    var d = dayOf(a.date), e = a.endDate && a.endDate !== a.date ? dayOf(a.endDate) : null;
+    var f = { weekday: "short", month: "short", day: "numeric" };
+    return d.toLocaleDateString("en-US", f) + (e ? " – " + e.toLocaleDateString("en-US", f) : "");
+  }
+  function hasForm(a) { return !!(a.formEmbed && a.formEmbed.attrs && Object.keys(a.formEmbed.attrs).length); }
+  function eventFacts(a) {
+    var f = [["When", [eventWhen(a), a.time].filter(Boolean).join(" · ")], ["Where", a.where], ["Cost", a.cost]].filter(function (x) { return x[1]; });
+    return f.length ? el("ul", { "class": "up-facts" }, f.map(function (x) { return el("li", null, [el("b", { text: x[0] }), el("span", { text: x[1] })]); })) : null;
+  }
+  function dueBadge(a) {
+    var today = ymd(new Date());
+    if (!a.deadline) return null;
+    if (a.deadline < today) return el("span", { "class": "up-due", text: "Registration closed" });
+    var left = Math.round((dayOf(a.deadline) - dayOf(today)) / 864e5);
+    return el("span", { "class": "up-due" + (left <= 7 ? " soon" : ""), text: "Register by " + dayOf(a.deadline).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (left === 0 ? " (today!)" : left <= 7 ? " (" + left + " day" + (left === 1 ? "" : "s") + " left)" : "") });
+  }
+  // The One Church form, rebuilt from the settings saved in admin (only One Church's own embed script runs)
+  function oneChurchForm(a) {
+    var box = el("div", { "class": "evp-form" }, [el("p", { "class": "loading", text: "Loading the sign-up form…" })]);
+    var fe = a.formEmbed, src = /^https:\/\/cdn\.onechurchsoftware\.com\/embed\/[\w.-]+\.js$/i.test(fe.src || "") ? fe.src : "https://cdn.onechurchsoftware.com/embed/v2.js";
+    var holder = el("div");
+    var sc = document.createElement("script");
+    sc.async = true; sc.src = src;
+    Object.keys(fe.attrs).forEach(function (k) { if (/^data-ocs-[a-z0-9-]+$/.test(k)) sc.setAttribute(k, fe.attrs[k]); });
+    sc.onload = function () { setTimeout(function () { var l = box.querySelector(".loading"); if (l && holder.childNodes.length > 1) l.remove(); }, 1500); };
+    sc.onerror = function () { var l = box.querySelector(".loading"); if (l) l.textContent = a.link ? "The form didn’t load here. Use the link below to open it in a new tab." : "The form didn’t load. Please try again in a minute."; };
+    holder.appendChild(sc);
+    box.appendChild(holder);
+    // Remove the "Loading" line once One Church has drawn the form
+    if (window.MutationObserver) new MutationObserver(function (m, obs) { if (holder.querySelector("iframe, form, div")) { var l = box.querySelector(".loading"); if (l) l.remove(); obs.disconnect(); } }).observe(box, { childList: true, subtree: true });
+    return box;
+  }
+  function jumpBtn(text) {
+    var b = el("button", { type: "button", "class": "btn orange", text: text });
+    b.onclick = function () { var t = document.getElementById("register"); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 84, behavior: "smooth" }); };
+    return b;
+  }
+  function renderEvent(wrap, id) {
+    var c = DATA.content || {}, a = (c.announcements || []).filter(function (x) { return x.kind === "event" && x.id === id; })[0];
+    if (!a) {
+      document.title = "Event not found · " + baseTitle;
+      wrap.appendChild(el("h1", { text: "That event isn’t posted anymore" }));
+      wrap.appendChild(el("p", { "class": "pv-sub" }, ["It may be over. ", el("a", { href: "#news", text: "See upcoming events" })]));
+      return;
+    }
+    document.title = (a.title || "Upcoming event") + " · " + baseTitle;
+    var src = photo(c, "news-" + a.id), closed = a.deadline && a.deadline < ymd(new Date());
+    wrap.appendChild(el("div", { "class": "evp-head" + (src ? "" : " noart") }, [
+      src ? el("div", { "class": "evp-art" }, [el("img", { src: src, alt: a.title || "" })]) : null,
+      el("div", null, [
+        el("p", { "class": "eyebrow", text: "Upcoming event" }),
+        el("h1", { text: a.title || "" }),
+        eventFacts(a),
+        dueBadge(a),
+        a.text ? el("p", { "class": "desc" }, linkifyText(a.text)) : null,
+        el("div", { "class": "actions" }, [
+          !closed && hasForm(a) ? jumpBtn(a.linkLabel || "Register now") : null,
+          !closed && !hasForm(a) && a.link ? el("a", { "class": "btn orange", href: a.link, target: "_blank", rel: "noopener", text: a.linkLabel || "Register" }) : null,
+          el("a", { "class": "btn ghost contact-btn", href: "#contact", text: "Questions? Contact us" })
+        ])
+      ])
+    ]));
+    if (hasForm(a) && !closed) {
+      wrap.appendChild(el("section", { "class": "pv-block", "data-section": "register", id: "register" }, [
+        el("p", { "class": "eyebrow", text: "Sign up" }),
+        el("h2", { text: "Register for " + (a.title || "this event") }),
+        oneChurchForm(a),
+        a.link ? el("p", { "class": "muted", style: "font-size:14px;margin-top:10px" }, ["Form not showing? ", el("a", { href: a.link, target: "_blank", rel: "noopener", text: "Open it in a new tab" })]) : null
+      ]));
+    } else if (closed) {
+      wrap.appendChild(el("section", { "class": "pv-block" }, [el("h2", { text: "Registration is closed" }), el("p", { "class": "muted", text: "Contact us if you still have questions about this event." })]));
+    }
+  }
+
+  function eventCards(items, c) {
+    var box = el("div", { "class": "up-list" + (items.length === 1 ? " one" : "") }), today = ymd(new Date());
+    items.forEach(function (a) {
+      var src = photo(c, "news-" + a.id), d = a.date ? dayOf(a.date) : null;
+      var facts = eventFacts(a), due = dueBadge(a), closed = a.deadline && a.deadline < today;
+      box.appendChild(el("article", { "class": "up-card" + (src ? " has-img" : "") }, [
+        src ? el("div", { "class": "news-img" }, [el("img", { src: src, alt: a.title || "Upcoming event", loading: "lazy" })]) : null,
+        el("div", { "class": "up-main" + (d ? "" : " nodate") }, [
+          d ? el("div", { "class": "date", "aria-hidden": "true" }, [el("div", { "class": "m", text: d.toLocaleDateString("en-US", { month: "short" }) }), el("div", { "class": "d", text: String(d.getDate()) })]) : null,
+          el("div", null, [
+            a.title ? el("h3", null, [rlink("/event/" + a.id, "", "", a.title)]) : null,
+            facts,
+            due,
+            closed ? el("span", { "class": "up-due", text: "Registration closed" }) : null,
+            a.text ? el("p", { "class": "desc" }, linkifyText(a.text)) : null,
+            el("div", { "class": "actions" }, [
+              !closed && hasForm(a) ? rlink("/event/" + a.id, "register", "btn small orange", a.linkLabel || "Register") : null,
+              !closed && !hasForm(a) && a.link ? el("a", { "class": "btn small orange", href: a.link, target: "_blank", rel: "noopener", text: a.linkLabel || "Register" }) : null,
+              rlink("/event/" + a.id, "", "btn small ghost", "Event details")
+            ])
+          ])
+        ])
+      ]));
+    });
+    return box;
+  }
+
+  // Both parts of the announcements: this week's highlights, then upcoming events (soonest first)
+  function newsCards(c) {
+    var items = liveNews(c);
+    var weekly = items.filter(function (a) { return a.kind !== "event"; });
+    var events = items.filter(function (a) { return a.kind === "event"; }).sort(function (x, y) { return (x.date || "9999") < (y.date || "9999") ? -1 : (x.date || "9999") > (y.date || "9999") ? 1 : 0; });
+    if (!weekly.length && !events.length) return null;
+    var out = el("div", { "class": "news-parts" });
+    if (weekly.length) out.appendChild(el("div", { "class": "news-group" }, [
+      el("h3", { "class": "news-sub", style: "--c: var(--blue)", text: "This week’s highlights" }),
+      weeklyCards(weekly, c)
+    ]));
+    if (events.length) out.appendChild(el("div", { "class": "news-group" }, [
+      el("h3", { "class": "news-sub", style: "--c: var(--orange)", text: "Upcoming events" }),
+      el("p", { "class": "ev-sub", text: "Retreats, trips and special events. Spots fill up, so register early!" }),
+      eventCards(events, c)
+    ]));
+    return out;
   }
 
   // This week's and the upcoming message titles in the series, for the home page card
@@ -1021,7 +1189,7 @@
 
     // Announcements (home page, under this week's lesson)
     var nl = $("newsList"), cards = newsCards(c);
-    nl.replaceWith(cards ? (cards.id = "newsList", cards) : el("div", { "class": "news", id: "newsList" }));
+    nl.replaceWith(cards ? (cards.id = "newsList", cards) : el("div", { id: "newsList" }));
     $("news").hidden = !cards;
 
     // Weekly calendar
@@ -1032,6 +1200,15 @@
     $("bandAll").hidden = !c.band;
     var list = $("eventList"); list.textContent = "";
     var evs = d.events || [];
+    // Link BAND events to their page in Upcoming events (same start date or matching name)
+    var ups = liveNews(c).filter(function (a) { return a.kind === "event"; });
+    $("upLink").hidden = !ups.length;
+    var norm = function (t) { return String(t || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\b(20\d\d|the|impact|ms|hs|students?)\b/g, " ").replace(/\s+/g, " ").trim(); };
+    var findUp = function (e) {
+      var day = (e.start || "").slice(0, 10), t = norm(e.title);
+      return ups.filter(function (a) { var at = norm(a.title); return t && at && (t.indexOf(at) >= 0 || at.indexOf(t) >= 0); })[0]
+        || ups.filter(function (a) { return a.date && a.date === day; })[0] || null;
+    };
     list.className = evs.length ? "events" : "";
     if (!evs.length) {
       list.appendChild(el("div", { "class": "empty-note" }, ["No special events posted right now. New retreats, camps and trips go up on BAND and Instagram first."]));
@@ -1046,6 +1223,7 @@
       var links = [e.link].concat(String(e.desc || "").match(/https?:\/\/[^\s<>"]+/g) || []).filter(Boolean).map(function (u) { return u.replace(/[).,;!?]+$/, ""); });
       var desc = String(e.desc || "").replace(/https?:\/\/[^\s<>"]+/g, "").replace(/\n{3,}/g, "\n\n").trim();
       var reg = links[0];
+      var up = findUp(e);
       var isForm = reg && /form|regist|signup|sign-up|planning\.center|church\.?center|jotform|onechurch/i.test(reg + " " + (e.desc || ""));
       list.appendChild(el("article", { "class": "ev" }, [
         el("div", { "class": "date", "aria-hidden": "true" }, [el("div", { "class": "m", text: day.toLocaleDateString("en-US", { month: "short" }) }), el("div", { "class": "d", text: String(day.getDate()) })]),
@@ -1054,7 +1232,8 @@
           el("p", { "class": "meta", text: when }),
           e.location ? el("p", { "class": "meta", text: e.location }) : null,
           desc ? el("p", { "class": "desc", text: desc }) : null,
-          reg ? el("a", { "class": "btn small" + (isForm ? " orange" : " ghost"), href: reg, target: "_blank", rel: "noopener" }, [isForm ? "Register" : "More info"]) : null
+          up ? rlink("/event/" + up.id, "", "btn small orange", "Details & register")
+            : reg ? el("a", { "class": "btn small" + (isForm ? " orange" : " ghost"), href: reg, target: "_blank", rel: "noopener" }, [isForm ? "Register" : "More info"]) : null
         ])
       ]));
     });
@@ -1185,6 +1364,7 @@
     else if (/^\/parent-recap\/\d{4}-\d{2}-\d{2}$/.test(p)) renderWeek(wrap, p.slice(14), "parent");
     else if (p === "/teaching") renderTeaching(wrap);
     else if (p === "/resources") renderResources(wrap);
+    else if (/^\/event\/[a-z0-9]{6,16}$/.test(p)) renderEvent(wrap, p.slice(7));
     else { document.title = "Page not found · " + baseTitle; wrap.appendChild(el("h1", { text: "We couldn’t find that page" })); wrap.appendChild(el("p", { "class": "pv-sub" }, [rlink("/", "", "", "Go to the home page")])); }
     if (fromNav) window.scrollTo(0, 0);
     if (current.anchor) setTimeout(function () { var t = pv.querySelector('[data-section="' + current.anchor + '"]'); if (t) window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY - 84); }, 40);
