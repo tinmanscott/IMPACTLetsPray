@@ -1,9 +1,11 @@
 // impactletspray.app, impactbethere.app and livinghopestudents.com are all served from this one project.
 // On the Be There address, every page shows the Be There app (public/bethere/index.html).
 // On livinghopestudents.com, every page shows the public welcome page (public/welcome/index.html).
+// On leaders.livinghopestudents.com, every page shows the leader resource site (part of the app; see isResourceSite in src/App.jsx).
 // /api/* is shared, so they all use the same sign-in codes and secure storage.
 const BE_THERE_HOSTS = new Set(["impactbethere.app", "www.impactbethere.app"]);
 const WELCOME_HOSTS = new Set(["livinghopestudents.com", "www.livinghopestudents.com"]);
+const LEADER_HOSTS = new Set(["leaders.livinghopestudents.com"]);
 
 export async function onRequest(context) {
   const { request, env, next } = context;
@@ -25,6 +27,9 @@ export async function onRequest(context) {
     const res = new Response(page.body, page);
     res.headers.set("Cache-Control", "no-cache");
     return res;
+  }
+  if (LEADER_HOSTS.has(url.hostname.toLowerCase()) && !url.pathname.startsWith("/api/") && !/\.[a-z0-9]+$/i.test(url.pathname) && url.pathname !== "/") {
+    return Response.redirect(`https://${url.hostname}/${url.search}`, 302);
   }
   return next();
 }

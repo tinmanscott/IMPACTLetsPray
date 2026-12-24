@@ -31,6 +31,8 @@ function requiredRole(path, url, method) {
   if (path === "/api/submit") return "public"; // students share without a code; parent requests need the parent code (checked in submit.js)
   if (path === "/api/family") return "admin"; // staff-only family requests
   if (path === "/api/inbox") return "admin";
+  if (path === "/api/resources") return method === "GET" ? "team" : "admin"; // leader files: leaders open them, admin adds them
+  if (path === "/api/board") return "team"; // leader message board (deletes are checked again in board.js)
   if (path === "/api/wall") {
     const action = url.searchParams.get("action");
     return method === "GET" || action === "pray" ? "submit" : "admin"; // students (with the code), parents and leaders

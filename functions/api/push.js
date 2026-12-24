@@ -83,7 +83,7 @@ export async function onRequest(context) {
       const raw = await kv.get(`push:sub:${entry.id}`);
       if (!raw) continue;
       try {
-        const status = await sendPush(kv, JSON.parse(raw).subscription, { title, body: text, url: "/" });
+        const status = await sendPush(kv, JSON.parse(raw).subscription, { title, body: text, url: body.url === "/leaders#board" ? body.url : "/" });
         if (status === 404 || status === 410) await removeSubscription(kv, entry.id);
         else if (status >= 200 && status < 300) sent++;
       } catch (_e) {}

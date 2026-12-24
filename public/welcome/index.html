@@ -157,6 +157,11 @@
   .week .actions { margin-top: 16px; }
   
   .week .art.wide { width: 300px; }
+  /* Series video (bumper): full width across the top of the card, in place of the graphic */
+  .week .vid { grid-column: 1 / -1; border-radius: 14px; overflow: hidden; background: #000; }
+  .week .vid video { width: 100%; max-height: 72vh; display: block; }
+  .week .vid iframe, .promo iframe { width: 100%; aspect-ratio: 16 / 9; display: block; border: 0; }
+  .promo { margin-top: 24px; border-radius: 16px; overflow: hidden; background: #000; }
   @media (max-width: 640px) { .week { grid-template-columns: 1fr; padding: 20px; } .week .art { width: 100%; max-width: 260px; } .week .art.wide { max-width: none; } }
 
   /* Series message titles on the home card */
@@ -690,7 +695,7 @@
         <p id="address"></p>
         <p id="webphone"></p>
         <a class="btn small contact-btn" id="footEmail" href="#team" style="margin-top:12px" hidden>Email us</a>
-        <div class="foot-links"><a class="route" data-route="/this-week" href="#">This Week</a><a class="route" data-route="/teaching" href="#">Teaching series</a><a class="route" data-route="/parent-recap" href="#">Parent Recap</a><a class="route" data-route="/resources" href="#">Resources</a></div>
+        <div class="foot-links"><a class="route" data-route="/this-week" href="#">This Week</a><a class="route" data-route="/teaching" href="#">Teaching series</a><a class="route" data-route="/parent-recap" href="#">Parent Recap</a><a class="route" data-route="/resources" href="#">Resources</a><a href="https://impactletspray.app/resources">Leader resources</a></div>
       </div>
     </div>
     <div class="social" id="socialFoot"></div>
@@ -1007,6 +1012,8 @@
         ])
       ])
     ]));
+    var promo = videoFrame(a.video, (a.title || "Event") + " promo video");
+    if (promo) wrap.appendChild(el("div", { "class": "promo" }, [promo]));
     if (hasForm(a) && !closed) {
       wrap.appendChild(el("section", { "class": "pv-block", "data-section": "register", id: "register" }, [
         el("p", { "class": "eyebrow", text: "Sign up" }),
@@ -1170,6 +1177,8 @@
     $("thisweek").hidden = !cw;
     if (cw) {
       var art = d.series.art ? (window.__lpArtUrl ? window.__lpArtUrl(d.series.art) : "/api/art?v=" + d.series.art) : null;
+      var vid = seriesVideo(d.series);
+      if (vid) { wk.appendChild(vid); art = null; }
       if (art) wk.appendChild(el("div", { "class": "art" }, [artImg(art, d.series.name)]));
       var w = cw.week;
       var body = el("div", null, [
@@ -1374,6 +1383,22 @@
   function shortDay(date) { return new Date(date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }); }
   function lines(t) { return String(t || "").split(/\n+/).map(function (l) { return l.trim().replace(/^[-•*●▪︎◦]\s*|^\d+[.)]\s*/, ""); }).filter(Boolean); }
   function bible(ref) { return "https://www.biblegateway.com/passage/?search=" + encodeURIComponent(ref) + "&version=" + BIBLE; }
+  // A YouTube or Vimeo player built from a saved link (see lib/video.js), never from pasted code
+  function videoFrame(link, title) {
+    var yt = /^https:\/\/youtu\.be\/([\w-]{11})$/.exec(link || ""), vm = /^https:\/\/vimeo\.com\/(\d+)(?:\/([0-9a-f]+))?$/i.exec(link || "");
+    var src = yt ? "https://www.youtube-nocookie.com/embed/" + yt[1] + "?rel=0&playsinline=1" : vm ? "https://player.vimeo.com/video/" + vm[1] + "?dnt=1" + (vm[2] ? "&h=" + vm[2] : "") : "";
+    return src ? el("iframe", { src: src, title: title, loading: "lazy", allow: "encrypted-media; picture-in-picture; fullscreen", allowfullscreen: "", referrerpolicy: "strict-origin-when-cross-origin" }) : null;
+  }
+  // The series video plays only when someone taps it
+  function seriesVideo(sr) {
+    if (sr.video) {
+      var v = el("video", { controls: "", playsinline: "", preload: "none", "aria-label": (sr.name || "Series") + " video", poster: "/api/art?kind=poster&v=" + sr.video, src: "/api/art?kind=video&v=" + sr.video });
+      return el("div", { "class": "vid" }, [v]);
+    }
+    var f = videoFrame(sr.videoLink, (sr.name || "Series") + " video");
+    if (f) return el("div", { "class": "vid" }, [f]);
+    return null;
+  }
   function artSrc(sr) { return sr && sr.art ? (window.__lpArtUrl ? window.__lpArtUrl(sr.art) : "/api/art?v=" + sr.art) : null; }
   function sortedWeeks(sr) { return sr && sr.weeks ? sr.weeks.slice().sort(function (a, b) { return a.date.localeCompare(b.date); }) : []; }
   function part(title, kids, note) { return el("div", { "class": "pv-part" }, [el("h3", { text: title }), note ? el("p", { "class": "note", text: note }) : null].concat(kids)); }

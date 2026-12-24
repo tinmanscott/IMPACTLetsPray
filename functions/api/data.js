@@ -1,3 +1,4 @@
+import { cleanVideoLink } from "../../lib/video.js";
 import { loadSettings, publicSettings, shortName } from "../../lib/auth.js";
 
 // What leaders get: first name + last initial, and a birthday only during that person's birthday month.
@@ -65,6 +66,8 @@ export async function onRequest(context) {
           name: clip(sr.name, 80),
           art: Number(sr.art) || 0,                      // version stamp of the uploaded series artwork (0 = none)
           banner: Number(sr.banner) || 0,                // version stamp of the optional app banner (0 = use the artwork)
+          video: Number(sr.video) || 0,                  // version stamp of the uploaded series video (0 = none)
+          videoLink: cleanVideoLink(sr.videoLink),       // or a YouTube or Vimeo link
           book: clip(sr.book, 80),
           weeks: (Array.isArray(sr.weeks) ? sr.weeks : []).slice(0, 60)
             .filter(w => w && /^\d{4}-\d{2}-\d{2}$/.test(String(w.date || "")))

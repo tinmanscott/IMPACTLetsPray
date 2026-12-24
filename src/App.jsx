@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Heart, Plus, Trash2, Upload, X, RefreshCw, BookOpen, RotateCcw, Cake, BarChart2, Bell, Star, Lightbulb, Camera, Users, Check, Lock, Settings as SettingsIcon, Inbox as InboxIcon, Flame, Target, Send } from "lucide-react";
+import { LeaderResources, preview, useBoardNew } from "./LeaderResources.jsx";
+import { cleanVideoLink } from "../lib/video.js";
 
 const STORAGE_KEY = "intercede-people-v2";
 // Settings loaded from KV on startup
@@ -80,8 +82,8 @@ function b64ToBytes(s) {
   const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4);
   return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 }
-function lsGet(k) { try { return localStorage.getItem(k); } catch (_e) { return null; } }
-function lsSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_e) {} }
+export function lsGet(k) { try { return localStorage.getItem(k); } catch (_e) { return null; } }
+export function lsSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_e) {} }
 function localDay() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -398,7 +400,7 @@ function withinWeek(ts) {
   return ts && ts >= getWeekStartET();
 }
 
-function timeAgo(ts) {
+export function timeAgo(ts) {
   if (!ts) return null;
   // Compare calendar dates (midnight-to-midnight) in Eastern time
   const toETMidnight = t => {
@@ -774,6 +776,10 @@ function navTo(path) {
   if (typeof window !== "undefined" && window.__lpDemoNav) return window.__lpDemoNav(path);
   location.href = path;
 }
+// The leader resource site: its own address (leaders.livinghopestudents.com), also at /resources
+function isResourceSite() {
+  return currentPath() === "/resources" || (typeof location !== "undefined" && /^leaders\./i.test(location.hostname));
+}
 const linkBtn = { background:"none", border:"none", color:"#74c464", cursor:"pointer", padding:0, font:"inherit", textDecoration:"underline" };
 
 function LockScreen({ status, onSignedIn, mode = "leader" }) {
@@ -787,6 +793,7 @@ function LockScreen({ status, onSignedIn, mode = "leader" }) {
     setBusy(true); setErr("");
     try {
       const res = await apiAuth("login", { code: code.trim() });
+      if (mode === "resources" && (res.role === "parent" || res.role === "student")) throw new Error("That’s a " + res.role + " code. Use your own leader code here.");
       if (res.role === "parent") { navTo("/parents"); return; }
       if (res.role === "student") { navTo("/students"); return; }
       if (mode === "admin" && res.role !== "admin") { onSignedIn(res); navTo("/leaders"); return; }
@@ -797,10 +804,10 @@ function LockScreen({ status, onSignedIn, mode = "leader" }) {
   return (
     <div style={authWrap}>
       <img src="/logo.png" alt={status.name || ""} style={{ width: 220, height: "auto", marginBottom: 14 }} />
-      <AppWordmark />
-      <p style={{ fontSize:12, color:"#80848a", margin:"6px 0 0", textTransform:"uppercase", letterSpacing:"0.14em", fontWeight:700 }}>{mode === "admin" ? "Admin" : "Leaders"}</p>
+      {mode === "resources" ? <h1 style={{ margin:0, fontSize:22, fontWeight:800, color:"#f2f1ee", fontFamily:"'Montserrat', system-ui, sans-serif" }}>Leader Resources</h1> : <><AppWordmark />
+      <p style={{ fontSize:12, color:"#80848a", margin:"6px 0 0", textTransform:"uppercase", letterSpacing:"0.14em", fontWeight:700 }}>{mode === "admin" ? "Admin" : "Leaders"}</p></>}
       <p style={{ fontSize:14, color:"#80848a", margin:"12px 0 24px", textAlign:"center", maxWidth:300, lineHeight:1.5 }}>
-        {mode === "admin" ? "Sign in with the admin password to manage the roster, Inbox, lessons and settings." : status.teamCodeSet ? "Enter your leader code to start praying. Each leader has their own." : "Leader codes haven’t been handed out yet. Ask your student pastor for yours."}
+        {mode === "admin" ? "Sign in with the admin password to manage the roster, Inbox, lessons and settings." : status.teamCodeSet ? mode === "resources" ? "Enter your leader code. It’s the same one you use for Let’s Pray." : "Enter your leader code to start praying. Each leader has their own." : "Leader codes haven’t been handed out yet. Ask your student pastor for yours."}
       </p>
       <div style={{ width:"100%", maxWidth:320, display:"flex", flexDirection:"column", gap:12 }}>
         <input autoFocus type="password" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === "Enter" && submit()}
@@ -809,7 +816,7 @@ function LockScreen({ status, onSignedIn, mode = "leader" }) {
         <button onClick={submit} disabled={busy} style={{ ...authBtn, opacity: busy ? 0.7 : 1, display:"flex", alignItems:"center", justifyContent:"center", gap:8 }}><Lock size={15} /> {busy ? "Checking…" : "Sign In"}</button>
       </div>
       <p style={{ fontSize:12.5, color:"#80848a", marginTop:28, textAlign:"center", maxWidth:320, lineHeight:1.7 }}>
-        {mode === "admin" ? <>Leader? <button onClick={() => navTo("/leaders")} style={linkBtn}>Sign in with your leader code</button></> : <>Students: <button onClick={() => navTo("/students")} style={linkBtn}>go to the student page</button><br />Parents: <button onClick={() => navTo("/parents")} style={linkBtn}>go to the parent page</button></>}
+        {mode === "resources" ? "Lost your code? Ask your student pastor for a new one." : mode === "admin" ? <>Leader? <button onClick={() => navTo("/leaders")} style={linkBtn}>Sign in with your leader code</button></> : <>Students: <button onClick={() => navTo("/students")} style={linkBtn}>go to the student page</button><br />Parents: <button onClick={() => navTo("/parents")} style={linkBtn}>go to the parent page</button></>}
       </p>
     </div>
   );
@@ -1974,6 +1981,57 @@ function lastWeekday(dow = MESSAGE_DAY) {
   return ymd(d);
 }
 
+/* Series video (bumper) for the website's home page: an uploaded MP4, or a YouTube or Vimeo link */
+function SeriesVideo({ series, update, field }) {
+  const ref = React.useRef(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [link, setLink] = React.useState("");
+  async function upload(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    if (file.size > 24 * 1024 * 1024) { setError("That video is over 24 MB. Export a smaller copy, or put it on YouTube and paste the link."); return; }
+    setBusy(true);
+    try {
+      const still = await preview(file, 1280);
+      const res = await fetch("/api/art?kind=video", { method: "POST", headers: { "Content-Type": file.type }, body: file });
+      const d = await res.json();
+      if (!res.ok || !d.ok) throw new Error(d.error || "Couldn’t upload the video.");
+      if (still.blob) { const form = new FormData(); form.append("art", still.blob, "poster.jpg"); await fetch("/api/art?kind=poster", { method: "POST", body: form }); }
+      else await fetch("/api/art?kind=poster", { method: "DELETE" });
+      update(sr => ({ ...sr, video: d.v, videoLink: "" }));
+    } catch (err) { setError(err.message || "Couldn’t upload the video."); }
+    setBusy(false);
+  }
+  function addLink() {
+    const url = cleanVideoLink(link);
+    if (!url) { setError("That doesn’t look like a YouTube or Vimeo video link."); return; }
+    setError(""); setLink(""); update(sr => ({ ...sr, videoLink: url, video: 0 }));
+  }
+  const has = !!(series.video || series.videoLink);
+  return (
+    <div style={{ borderTop:`1px solid ${C.faint}`, paddingTop:10, display:"flex", flexDirection:"column", gap:8 }}>
+      <input ref={ref} type="file" accept="video/mp4,video/webm" onChange={upload} aria-label="Series video file" style={{ display:"none" }} />
+      <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+        <div style={{ flex:1, minWidth:0, fontSize:12.5, color:C.muted, lineHeight:1.45 }}><b style={{ color:C.cream }}>Series video (optional)</b><br />Your bumper, shown with this series on the website’s home page. MP4, up to 24 MB. Anyone can watch it.</div>
+        <div style={{ display:"flex", flexDirection:"column", gap:4, alignItems:"flex-end" }}>
+          <button onClick={() => ref.current && ref.current.click()} disabled={busy} style={S.cancelBtn}>{busy ? "Uploading…" : series.video ? "Change" : "Upload"}</button>
+          {has && <button onClick={() => update(sr => ({ ...sr, video: 0, videoLink: "" }))} style={{ background:"none", border:"none", color:C.muted, fontSize:12, cursor:"pointer", padding:0 }}>Remove</button>}
+        </div>
+      </div>
+      {series.video ? <video key={series.video} src={`/api/art?kind=video&v=${series.video}`} poster={`/api/art?kind=poster&v=${series.video}`} controls playsInline preload="none" style={{ width:"100%", maxHeight:220, background:"#000", borderRadius:8 }} /> : null}
+      {series.videoLink ? <a href={series.videoLink} target="_blank" rel="noreferrer" style={{ fontSize:12.5, color:C.accentLight }}>Using {series.videoLink.replace("https://", "")}</a> : null}
+      <div style={{ display:"flex", gap:6 }}>
+        <input value={link} onChange={e => { setLink(e.target.value); setError(""); }} placeholder="Or paste a YouTube or Vimeo link" aria-label="Series video link" style={field} />
+        <button onClick={addLink} disabled={!link.trim()} style={{ ...S.reqAddBtn, opacity: link.trim() ? 1 : 0.5 }}>Use</button>
+      </div>
+      {error && <div role="alert" style={{ fontSize:12.5, color:"#e07a5f" }}>{error}</div>}
+    </div>
+  );
+}
+
 function SeriesEditor() {
   const [series, setSeries] = React.useState(null);
   const [loaded, setLoaded] = React.useState(false);
@@ -2080,6 +2138,7 @@ function SeriesEditor() {
             </div>
           </div>
         ))}
+        <SeriesVideo series={series} update={update} field={field} />
       </div>
 
       <div style={{ ...panel, marginBottom:14, borderColor:`${C.blue}66` }}>
@@ -3045,6 +3104,15 @@ function WebsiteEditor() {
                         </div>
                       </>}
                       <div><label style={lbl}>Details</label><textarea value={a.text} onChange={e => setA("text", e.target.value)} rows={kind === "event" ? 5 : 3} placeholder={kind === "event" ? "Who it’s for, what to bring, payment info, who to contact…" : "What students and parents need to know this week"} style={{ ...field, resize:"vertical" }} /></div>
+                      {kind === "event" && (
+                        <div>
+                          <label style={lbl}>Promo video {sub}</label>
+                          <input value={a.video || ""} onChange={e => setA("video", e.target.value)} placeholder="YouTube or Vimeo link" aria-label="Promo video link" style={field} />
+                          <div style={{ fontSize:12, color: a.video && !cleanVideoLink(a.video) ? C.orange : C.muted, marginTop:4, lineHeight:1.45 }}>
+                            {a.video && !cleanVideoLink(a.video) ? "That doesn’t look like a YouTube or Vimeo video link, so it won’t be saved." : "Plays on the event’s own page. It works with videos other people made, as long as the video is public or unlisted."}
+                          </div>
+                        </div>
+                      )}
                       {kind === "event" && (() => {
                         const fe = a.formEmbed;
                         const shown = typeof fe === "string" ? fe : fe && fe.attrs ? `<script async src="${fe.src}" ${Object.entries(fe.attrs).map(([k, v]) => `${k}="${v}"`).join(" ")}></script>` : "";
@@ -3231,7 +3299,7 @@ function MonthlyRecap({ people, weekHistory, ministryName, series }) {
 /* ── Leader devotional: a weekly note from the student pastor ── */
 const DEVO_SEEN_KEY = "lp-devo-seen";
 
-function LeaderNote({ note }) {
+export function LeaderNote({ note }) {
   const [seen, setSeen] = React.useState(() => lsGet(DEVO_SEEN_KEY) || "");
   const [open, setOpen] = React.useState(false);
   if (!note || (!note.title && !note.body)) return null;
@@ -3265,7 +3333,7 @@ function LeaderNote({ note }) {
   );
 }
 
-function DevotionalEditor() {
+export function DevotionalEditor() {
   const [current, setCurrent] = React.useState(null);
   const [title, setTitle] = React.useState("");
   const [body, setBody] = React.useState("");
@@ -3291,7 +3359,7 @@ function DevotionalEditor() {
         const r2 = await fetch("/api/push?action=broadcast", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: `${author.trim() ? author.trim() + ": " : ""}${d.devotional.title || "A note for leaders"}`, body: "Tap to read this week’s note in Let’s Pray." }) }).then(r => r.json()).catch(() => null);
         if (r2 && r2.ok) sent = ` Sent a notification to ${r2.sent} leader${r2.sent === 1 ? "" : "s"}.`;
       }
-      setMsg("Published. Leaders see it at the top of the Pray tab." + sent);
+      setMsg("Published. Leaders see it on the Pray tab and at the top of Messages." + sent);
       window.dispatchEvent(new Event("lp-devo-updated"));
     } catch (e) { setMsg(e.message || "Couldn’t publish."); }
     setBusy(false);
@@ -3305,7 +3373,7 @@ function DevotionalEditor() {
   return (
     <div style={S.importWrap}>
       <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:4 }}><BookOpen size={16} color="#e6b34a" /><p style={{ ...S.reportTitle, margin:0, color:"#e6b34a" }}>Leader Note</p></div>
-      <p style={{ margin:"0 0 14px", fontSize:12.5, color:C.muted, lineHeight:1.5 }}>A short devotional or encouragement for your leaders. It shows at the top of their Pray tab until you post the next one.</p>
+      <p style={{ margin:"0 0 14px", fontSize:12.5, color:C.muted, lineHeight:1.5 }}>A short devotional or encouragement for your leaders. It shows at the top of their Pray tab and the leader Messages page until you post the next one.</p>
       {current && (
         <div style={{ marginBottom:14 }}>
           <div style={{ fontSize:11, color:C.muted, marginBottom:6, textTransform:"uppercase", letterSpacing:"0.08em", fontWeight:600 }}>Showing now</div>
@@ -4405,11 +4473,31 @@ export default function App() {
   if (!status) return <LoadingScreen />;
   if (!status.configured) return <SetupScreen onComplete={setStatus} />;
   const leader = status.role === "team" || status.role === "admin";
+  if (isResourceSite()) return leader ? <ResourceSite status={status} onStatus={setStatus} /> : <LockScreen status={status} mode="resources" onSignedIn={setStatus} />;
   if (path === "/admin") return status.role === "admin" ? <AppMain settings={status} role="admin" onStatus={setStatus} /> : <LockScreen status={status} mode="admin" onSignedIn={setStatus} />;
   if (path === "/leaders") return leader ? <AppMain settings={status} role={status.role} onStatus={setStatus} /> : <LockScreen status={status} mode="leader" onSignedIn={setStatus} />;
   // Home page: leaders who saved the app to their Home Screen land right in it; everyone else picks where to go
   if (leader) return <AppMain settings={status} role={status.role} onStatus={setStatus} />;
   return <HomeChooser status={status} />;
+}
+
+/* The leader resource site: just the files and messages, without the prayer app around them */
+function ResourceSite({ status, onStatus }) {
+  const boardNew = useBoardNew();
+  const admin = status.role === "admin";
+  React.useEffect(() => { document.title = "Leader Resources"; }, []);
+  return (
+    <div style={{ ...S.root, maxWidth: 1080, width: "100%", boxSizing: "border-box" }}>
+      <header style={{ ...S.header, gap: 12 }}>
+        <div style={S.logoWrap}>
+          <img src="/logo.png" alt={status.name || "IMPACT Students"} style={{ height: 40, width: "auto", display: "block" }} />
+          <span style={S.appName}>Leader Resources</span>
+        </div>
+        <button onClick={() => apiAuth("logout", { scope: "all" }).then(onStatus).catch(() => {})} style={{ ...S.undoBtn, color: "#a3a7ad", minHeight: 36, whiteSpace: "nowrap" }}>Sign out</button>
+      </header>
+      <LeaderResources admin={admin} boardNew={boardNew} />
+    </div>
+  );
 }
 
 function AppMain({ settings, role, onStatus }) {
@@ -4418,7 +4506,9 @@ function AppMain({ settings, role, onStatus }) {
 
   const [people, setPeople] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [view, setView] = useState("pray");
+  // livinghopestudents.com links straight to /leaders#resources; message notifications open /leaders#board
+  const [view, setView] = useState(() => /^#(resources|board)$/.test(window.location.hash) ? "resources" : "pray");
+  const boardNew = useBoardNew();
   const [order, setOrder] = useState("random");
   // Each leader can pick "my small group" on their device; the Pray deck opens to it
   const [myGroupId, setMyGroupIdState] = useState(() => lsGet("lp-my-group") || "");
@@ -5207,7 +5297,7 @@ function AppMain({ settings, role, onStatus }) {
   const notPrayedThis = activePeople.filter(p => !withinWeek(p.prayedAt)).sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <div style={S.root}>
+    <div style={view === "resources" ? { ...S.root, maxWidth: 960, width: "100%", boxSizing: "border-box" } : S.root}>
       <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoChosen} style={{ display: "none" }} />
       {/* Header */}
       <header style={S.header}>
@@ -5236,10 +5326,11 @@ function AppMain({ settings, role, onStatus }) {
 
       {/* Tabs */}
       <nav style={S.tabs}>
-        {[["pray","Pray"],["wall","Wall"],["calendar","Calendar"],["week","Week"],["roster","Roster"]].map(([v, label]) => (
+        {[["pray","Pray"],["wall","Wall"],["resources","Resources"],["calendar","Calendar"],["week","Week"],["roster","Roster"]].map(([v, label]) => (
           <button key={v} onClick={() => setView(v)} style={{ ...S.tab, ...(view === v ? S.tabActive : {}), position:"relative" }}>
             {label}
             {v === "wall" && wallNew > 0 && view !== "wall" && <span style={S.tabBadge}>{wallNew}</span>}
+            {v === "resources" && boardNew.length > 0 && view !== "resources" && <span aria-label="new message" style={{ position:"absolute", top:7, right:1, width:7, height:7, borderRadius:"50%", background:C.orange }} />}
           </button>
         ))}
         {adminAuthed && [["inbox","Inbox"],["series","Teach"],["people","People"],["access","Access"],["website","Website"],["report","Report"],["import","Import"]].map(([v, label]) => (
@@ -5671,6 +5762,8 @@ function AppMain({ settings, role, onStatus }) {
       )}
 
       {/* ─── WEEK SUMMARY ─── */}
+
+      {view === "resources" && <LeaderResources admin={adminAuthed} boardNew={boardNew} />}
 
       {view === "calendar" && (
         <div style={S.importWrap}>
@@ -6362,7 +6455,7 @@ function AppMain({ settings, role, onStatus }) {
 
 /* ── Colors ─────────────────────────────────────────────── */
 // IMPACT Student Ministry brand: blue #3d59a8, green #4cad3b, orange #e95e24, charcoal #3a3a3c
-const C = {
+export const C = {
   bg: "#161719",        // near-black
   surface: "#1f2023",   // raised surface
   card: "#25272a",      // card surface
@@ -6384,7 +6477,7 @@ const C = {
 };
 
 /* ── Styles ─────────────────────────────────────────────── */
-const S = {
+export const S = {
   root: { minHeight: "100vh", background: C.bg, color: C.cream, fontFamily: "'Inter', system-ui, sans-serif", fontSize: 14, maxWidth: 480, margin: "0 auto", display: "flex", flexDirection: "column" },
   header: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "20px 20px 0" },
   appName: { display: "inline-flex", alignItems: "center", gap: 6, borderLeft: `1px solid ${C.border}`, paddingLeft: 10, marginLeft: 2, fontFamily: "'Montserrat', system-ui, sans-serif", fontSize: 15, fontWeight: 700, color: C.cream, letterSpacing: "0.01em", whiteSpace: "nowrap" },

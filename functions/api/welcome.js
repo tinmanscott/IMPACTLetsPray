@@ -8,6 +8,7 @@
 // DELETE /api/welcome?photo=<slot>   → remove a photo                (admin)
 // Access is checked in _middleware.js. Events come from the BAND calendars picked for the website
 // (by default, the one with "event" in its name). Only public-facing fields are sent.
+import { cleanVideoLink } from "../../lib/video.js";
 import { json } from "../../lib/auth.js";
 import { loadContent, cleanContent, PHOTO_SLOTS, STAFF_SLOT, NEWS_SLOT } from "../../lib/welcome.js";
 import { loadCalendars, feedEvents, cleanBandDesc } from "../../lib/calendar.js";
@@ -79,6 +80,7 @@ export async function onRequest(context) {
         const t = (v, n) => String(v || "").slice(0, n);
         series = {
           name: t(sr.name, 120), book: t(sr.book, 80), about: t(sr.about || sr.description, 1200), art: Number(sr.art) || 0,
+          video: Number(sr.video) || 0, videoLink: cleanVideoLink(sr.videoLink),
           weeks: sr.weeks.filter(w => w && /^\d{4}-\d{2}-\d{2}$/.test(w.date || "")).map(w => ({
             date: w.date, title: t(w.title, 160), verseRef: t(w.verseRef, 80), verseText: t(w.verseText, 1500),
             memoryRef: t(w.memoryRef, 80), memoryText: t(w.memoryText, 1000), prayerPrompt: t(w.prayerPrompt, 600),
